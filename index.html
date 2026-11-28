@@ -3638,6 +3638,8 @@ S.conc={cfg:null,chats:null,err:'',tab:'conv',faq:null};
 const VS={vid:null,msgs:null,last:0,cfg:{name:'Koris',welcome:'Bonjour 👋 Comment puis-je vous aider ?'},busy:false,iv:0,cfgDone:false,auds:{}};
 const NAME_RE=/^([A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ' .-]*[A-Za-zÀ-ÖØ-öø-ÿ])\s*(\d{2})$/;
 const vsNameOk=v=>{const m=String(v||'').trim().replace(/\s+/g,' ').match(NAME_RE);return m&&m[1].replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g,'').length>=2?m[1].trim()+' '+m[2]:''};
+const vsOnlyName=v=>{const s=String(v||'').replace(/\s+/g,' ').trim();if(!s||s.length>30||/\d/.test(s))return '';return /^[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ' .-]*[A-Za-zÀ-ÖØ-öø-ÿ]$/.test(s)&&s.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g,'').length>=2?s:''};
+const vsHasName=v=>vsNameOk(v)||vsOnlyName(v);
 async function vsVidFor(name){const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
   try{const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('koris-visit:'+key))).slice(0,16);h[6]=(h[6]&15)|64;h[8]=(h[8]&63)|128;
     const x=[...h].map(b=>b.toString(16).padStart(2,'0')).join('');return `${x.slice(0,8)}-${x.slice(8,12)}-${x.slice(12,16)}-${x.slice(16,20)}-${x.slice(20)}`}catch(_){return null}}
@@ -3680,19 +3682,17 @@ async function vsPushOn(quiet){const b=$('#vsPushB');
 async function concPushVisitor(vid,text){try{if(!await accV2())return;const {data}=await S.be.sb.auth.getSession();const tok=data&&data.session&&data.session.access_token;if(!tok)return;await vsAcc({action:'notify',vid,text},tok)}catch(_){}}
 const vsHm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 function vVisit(){vsInit();const p=me();
-  if(p&&p.firstName&&!vsNameOk(VS.name)&&!vVisit.auto){const dd=(parseInt(String(S.be&&S.be.uid||'0').replace(/[^0-9a-f]/gi,'').slice(0,6)||'0',16)%90)+10;const nm=vsNameOk(String(p.firstName).trim()+' '+dd);
+  if(p&&p.firstName&&!vsHasName(VS.name)&&!vVisit.auto){const dd=(parseInt(String(S.be&&S.be.uid||'0').replace(/[^0-9a-f]/gi,'').slice(0,6)||'0',16)%90)+10;const nm=vsNameOk(String(p.firstName).trim()+' '+dd);
     if(nm){vVisit.auto=true;VS.name=nm;ls.set('vsName',nm);if(p.phone){VS.phone=p.phone;ls.set('vsContact',{n:nm,ph:p.phone})}
       vsVidFor(nm).then(vid=>{if(vid&&vid!==VS.vid){VS.vid=vid;VS.msgs=[];VS.last=0;VS.pending=[];ls.set('vsVid',vid);ls.set('vsMsgs',[]);ls.set('vsLast',0)}
         return vsCall({action:'history',vid:VS.vid}).then(r=>{if(r&&Array.isArray(r.msgs)&&r.msgs.length){VS.msgs=r.msgs.map(m=>({role:m.role,text:m.text,at:m.at}));VS.last=Math.max(0,...r.msgs.filter(m=>m.role!=='user').map(m=>m.at||0));ls.set('vsMsgs',VS.msgs.slice(-150));ls.set('vsLast',VS.last)}})}).catch(()=>{}).finally(()=>{if(S.route.v==='visit')render()})}}
-  if(!vsNameOk(VS.name))return `<section class="vs-gate"><div class="vg-glow"></div><div class="vg-card">
+  if(!vsHasName(VS.name))return `<section class="vs-gate"><div class="vg-glow"></div><div class="vg-card">
     <div class="vg-brand"><span class="vg-logo lg"><img src="/icon-192-rouge.png" alt="Koris"></span><div><b>${esc(VS.cfg.name||'Koris')}</b><small><i></i>En ligne · répond en quelques secondes</small></div></div>
     <div class="vg-step"><span>Avant de commencer</span><em><b></b></em></div>
-    <h1>Qui êtes-vous ?</h1><p>Écrivez votre nom suivi de <b>2 chiffres</b> de votre choix. Retenez-les : avec le même nom et les mêmes chiffres, vous retrouvez votre discussion, même sur un autre téléphone.</p>
-    <form id="vsG" novalidate autocomplete="off"><label for="vsGn">Nom + 2 chiffres</label><input id="vsGn" maxlength="42" placeholder="Ex. : Sarah 27" value="${esc(VS.name||'')}" autocapitalize="words" enterkeyhint="next">
+    <h1>Comment vous appelez-vous ?</h1><p>Écrivez simplement votre <b>nom</b>, puis commencez la discussion.</p>
+    <form id="vsG" novalidate autocomplete="off"><label for="vsGn">Votre nom</label><input id="vsGn" maxlength="30" placeholder="Ex. : Sarah" value="${esc(String(VS.name||'').replace(/\s*\d+$/,''))}" autocapitalize="words" autocomplete="given-name" enterkeyhint="go">
     <span class="vg-err" id="vsGe"></span>
-    <label for="vsGp">Numéro WhatsApp <i>(facultatif)</i></label><input id="vsGp" type="tel" inputmode="tel" maxlength="20" placeholder="Ex. : 0812345678" value="${esc((ls.get('vsContact',{})||{}).ph||'')}" enterkeyhint="go">
-    <small class="vg-hint">Pour qu'on puisse vous écrire sur WhatsApp en cas de besoin.</small>
-    <button id="vsGb" ${vsNameOk(VS.name)?'':'disabled'}>Accéder à la messagerie</button></form>
+    <button id="vsGb" ${vsOnlyName(String(VS.name||'').replace(/\s*\d+$/,''))?'':'disabled'}>Accéder à la messagerie</button></form>
     <small class="vg-foot">🔒 Pas besoin de compte · votre nom reste entre vous et l'équipe</small></div></section>`;
   return `<section class="vs"><header class="vs-hd"><button class="icon-btn" data-go="${p?(isActive(p)?'feed':'pay'):'onboard'}" aria-label="Retour">${I.back}</button><span class="vs-av lg" id="vsAv"><img src="/icon-192-rouge.png" alt="Koris"></span><div class="mid"><b id="vsNm">${esc(VS.cfg.name)}</b><small>En ligne · répond en quelques secondes</small></div><span class="vs-tag">Assistant IA</span></header>
   <div class="vs-m" id="vsM" aria-live="polite"></div><div class="vs-push" id="vsPush"></div><p class="vs-note">Vous discutez avec un assistant virtuel. L'équipe peut aussi vous répondre ici.</p>
@@ -3706,15 +3706,13 @@ function vsDraw(head){const M=$('#vsM');if(!M)return;setTimeout(vsPushDraw,0);if
    (VS.msgs.filter(m=>m.role==='user').length>=2&&!ct?`<div class="vs-ct"><b>Ton numéro WhatsApp, pour qu'on te recontacte (facultatif)</b><div class="r"><input id="vsCp" type="tel" placeholder="Ex. 0812345678" maxlength="20" inputmode="tel"></div><div class="r" style="justify-content:flex-end"><button type="button" class="mini" data-vsct="skip">Plus tard</button><button type="button" class="mini solid" data-vsct="send">Envoyer</button></div></div>`:'')+
    (VS.busy||(VS.waitUntil&&Date.now()<VS.waitUntil)?'<div class="vr in f l"><span class="vav"><img src="/icon-192-rouge.png" alt=""></span><div class="vb vs-typ"><i></i><i></i><i></i></div></div>':'');
   requestAnimationFrame(()=>{M.scrollTop=M.scrollHeight})}
-function vsGate(){const F=$('#vsG'),N=$('#vsGn'),P=$('#vsGp'),B=$('#vsGb'),E=$('#vsGe');
-  const msg=()=>{const v=N.value.trim();if(!v)return '';if(vsNameOk(v))return '';if(!/\d/.test(v))return 'Ajoutez 2 chiffres à la fin de votre nom (ex. : Sarah 27).';const t=(v.match(/\d+$/)||[''])[0].length;if(t>2)return 'Seulement 2 chiffres à la fin, pas plus.';if(t===1)return 'Il faut exactement 2 chiffres à la fin (ex. : Sarah 27).';if(!t)return 'Mettez les 2 chiffres tout à la fin (ex. : Sarah 27).';return 'Écrivez un vrai nom avant les 2 chiffres.'};
-  N.oninput=()=>{B.disabled=!vsNameOk(N.value);E.textContent=/\d/.test(N.value)?msg():''};setTimeout(()=>{try{N.focus()}catch(_){}},250);
-  F.onsubmit=async e=>{e.preventDefault();const nm=vsNameOk(N.value);if(!nm){E.textContent=msg()||'Écrivez votre nom suivi de 2 chiffres (ex. : Sarah 27).';N.focus();return}
-    const ph=P.value.replace(/[^\d+ ]/g,'').trim();B.disabled=true;B.textContent='Ouverture…';
-    const vid=await vsVidFor(nm);
-    if(vid&&vid!==VS.vid){VS.vid=vid;VS.msgs=[];VS.last=0;VS.pending=[];ls.set('vsVid',vid);ls.set('vsMsgs',[]);ls.set('vsLast',0);ls.set('vsContact',null)}
-    VS.name=nm;ls.set('vsName',nm);if(ph){VS.phone=ph;ls.set('vsContact',{n:nm,ph})}
-    try{const r=await vsCall({action:'history',vid:VS.vid});if(r&&Array.isArray(r.msgs)&&r.msgs.length){VS.msgs=r.msgs.map(m=>({role:m.role,text:m.text,at:m.at}));VS.last=Math.max(0,...r.msgs.filter(m=>m.role!=='user').map(m=>m.at||0));ls.set('vsMsgs',VS.msgs.slice(-150));ls.set('vsLast',VS.last);toast('Discussion retrouvée ✓')}}catch(_){}
+function vsGate(){const F=$('#vsG'),N=$('#vsGn'),B=$('#vsGb'),E=$('#vsGe');
+  const msg=()=>{const v=N.value.trim();if(!v)return 'Écrivez votre nom (ex. : Sarah).';if(vsOnlyName(v))return '';if(v.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g,'').length<2)return 'Écrivez votre vrai nom (au moins 2 lettres).';if(v.length>30)return 'Nom trop long (30 lettres au maximum).';return 'Seulement des lettres : pas de chiffres ni de numéro.'};
+  N.oninput=()=>{const c=N.value.replace(/[0-9+@#*_=<>{}\[\]\/\\|~^$%&()!?:;,"]/g,'');if(c!==N.value){N.value=c;E.textContent='Seulement votre nom : pas de chiffres ni de numéro.'}else E.textContent='';B.disabled=!vsOnlyName(N.value)};setTimeout(()=>{try{N.focus()}catch(_){}},250);
+  F.onsubmit=async e=>{e.preventDefault();const nm=vsOnlyName(N.value);if(!nm){E.textContent=msg();N.focus();return}
+    B.disabled=true;B.textContent='Ouverture…';
+    VS.name=nm;ls.set('vsName',nm);
+    try{const r=await vsCall({action:'history',vid:VS.vid});if(r&&Array.isArray(r.msgs)&&r.msgs.length){VS.msgs=r.msgs.map(m=>({role:m.role,text:m.text,at:m.at}));VS.last=Math.max(0,...r.msgs.filter(m=>m.role!=='user').map(m=>m.at||0));ls.set('vsMsgs',VS.msgs.slice(-150));ls.set('vsLast',VS.last)}}catch(_){}
     render()}}
 function vsBind(){vsDraw(true);const T=$('#vsT'),B=$('#vsB'),F=$('#vsF');if(!T)return;
   const fit=()=>{T.style.height='auto';T.style.height=Math.min(150,T.scrollHeight)+'px';T.scrollTop=T.scrollHeight;vsBtn()};T.oninput=fit;
