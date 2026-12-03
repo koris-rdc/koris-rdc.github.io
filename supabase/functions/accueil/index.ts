@@ -42,14 +42,19 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "send");
     const { data: setRow } = await sb.from("settings").select("data").eq("id", "concierge").maybeSingle();
-    const cfg: any = setRow?.data || {};
-    const pub = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || "") };
+    const root: any = setRow?.data || {};
+    // Plusieurs discussions : chaque lien (&d=d2…) a sa propre IA (instructions, questions-réponses, accueil)
+    const groups: any[] = Array.isArray(root.groups) ? root.groups : [];
+    const pick = (g: string) => { const G = g ? groups.find((x: any) => x && x.id === g) : null; return G ? { ...root, name: String(G.name || "").trim() || root.name, on: root.on !== false && G.on !== false, welcome: G.welcome || root.welcome, instr: G.instr, info: G.info, faq: G.faq, wmedia: G.wmedia, wcap: G.wcap, gid: G.id, gtitle: String(G.title || "") } : { ...root, gid: "", gtitle: "" }; };
+    let cfg: any = pick(/^d\d{1,3}$/.test(String(body.grp || "")) ? String(body.grp) : "");
+    let pub = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || "") };
 
     if (action === "config") return json({ ...pub, v: 2 });
 
     const vid = String(body.vid || "");
     if (!UUID.test(vid)) return json({ error: "visiteur invalide" }, 400);
     const { data: row } = await sb.from("visit_chats").select("*").eq("id", vid).maybeSingle();
+    if (row && row.grp !== undefined && (row.grp || "") !== cfg.gid) { cfg = pick(row.grp || ""); pub = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || "") }; }
 
     // Le visiteur demande à être prévenu des réponses de l'équipe
     if (action === "sub") {
@@ -68,17 +73,17 @@ Deno.serve(async (req) => {
       if (!uid) return json({ error: "non autorisé" }, 401);
       const { data: ad } = await sb.from("admins").select("uid").eq("uid", uid).maybeSingle();
       if (!ad) return json({ error: "réservé à l'administrateur" }, 403);
-      await notifyVisitor(sb, vid, String(body.text || ""));
+      await notifyVisitor(sb, vid, String(body.text || ""), String(row?.grp || ""));
       return json({ ok: true });
     }
 
     if (action === "history") {
-      return json({ msgs: (row?.msgs || []).slice(-150).map((m: any) => ({ role: m.role, text: m.text, at: m.at })) });
+      return json({ msgs: (row?.msgs || []).slice(-150).map((m: any) => ({ role: m.role, text: m.text, at: m.at, ...(m.ed ? { ed: m.ed } : {}) })) });
     }
 
     if (action === "poll") {
       const since = Number(body.since || 0);
-      const msgs = (row?.msgs || []).filter((m: any) => m.at > since && m.role !== "user");
+      const msgs = (row?.msgs || []).filter((m: any) => (m.at > since || (m.ed || 0) > since) && m.role !== "user");
       return json({ msgs });
     }
 
@@ -88,13 +93,13 @@ Deno.serve(async (req) => {
     if (!text) return json({ error: "message vide" }, 400);
     const now = Date.now();
     const today = new Date().toISOString().slice(0, 10);
-    const chat: any = row || { id: vid, name: "", phone: "", src: String(body.src || "").slice(0, 60), msgs: [], ai: true, n_today: 0, day: today };
+    const chat: any = row || { id: vid, name: "", phone: "", src: String(body.src || "").slice(0, 60), msgs: [], ai: true, n_today: 0, day: today, grp: cfg.gid };
     if (chat.day !== today) { chat.day = today; chat.n_today = 0; }
     if (body.name) chat.name = String(body.name).slice(0, 60);
     if (body.phone) chat.phone = String(body.phone).replace(/[^\d+ ]/g, "").slice(0, 20);
     chat.msgs = [...(chat.msgs || []), { role: "user", text, at: now }].slice(-200);
     chat.n_today = (chat.n_today || 0) + 1;
-    const notif = notifyAdmins(sb, chat.id, chat.name, text); // prévient l'admin pendant que l'IA réfléchit
+    const notif = notifyAdmins(sb, chat.id, (chat.name || "Visiteur") + (cfg.gtitle ? " · " + cfg.gtitle : ""), text); // prévient l'admin pendant que l'IA réfléchit
 
     let reply = "";
     const GKEY = Deno.env.get("GEMINI_API_KEY"), AKEY = Deno.env.get("ANTHROPIC_API_KEY");
@@ -168,13 +173,13 @@ async function notifyAdmins(sb: any, vid: string, name: string, text: string) {
 }
 
 // --- Notification sur le téléphone du visiteur (réponse de l'équipe) ---
-async function notifyVisitor(sb: any, vid: string, text: string) {
+async function notifyVisitor(sb: any, vid: string, text: string, grp = "") {
   const pub = Deno.env.get("VAPID_PUBLIC_KEY"), priv = Deno.env.get("VAPID_PRIVATE_KEY");
   if (!pub || !priv) return;
   try {
     webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") || "mailto:aide@koris.cd", pub, priv);
     const { data: subs } = await sb.from("visit_push").select("endpoint,sub").eq("vid", vid);
-    const payload = JSON.stringify({ title: "💬 L'équipe Koris vous a répondu", body: media(text).slice(0, 140), url: "/?discuter=notif", tag: "vrep-" + vid });
+    const payload = JSON.stringify({ title: "💬 L'équipe Koris vous a répondu", body: media(text).slice(0, 140), url: "/?discuter=notif" + (grp ? "&d=" + grp : ""), tag: "vrep-" + vid });
     await Promise.all((subs || []).map(async (s: any) => {
       try { await webpush.sendNotification(s.sub, payload, { TTL: 86400, urgency: "high" }); }
       catch (e) {
