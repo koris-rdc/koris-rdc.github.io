@@ -3764,6 +3764,16 @@ function bcSheet(pre){const L=$('#layer');const C=S.conc;const nV=(C.chats||[]).
     bcSheet.busy=false;B.disabled=false;B.textContent='Fermer';B.onclick=()=>{L.innerHTML=''};
     toast(`📣 Message envoyé à ${ok} personne${ok>1?'s':''}${ko?` (${ko} échec${ko>1?'s':''})`:''}`);if(k==='sel'){S.conc.sel=null}concLoad().then(()=>{if(S.route.v==='inbox')render()}).catch(()=>{})}}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-bc]');if(!b||!S.owner)return;e.preventDefault();e.stopPropagation();bcSheet(b.dataset.bc)},true);
+
+/* =================== Qui répond ? (IA ou moi) pour toutes les conversations =================== */
+async function gModeSet(ai){const C=S.conc;if(gModeSet.busy)return;if(((C.cfg||{}).on!==false)===ai)return;
+  if(!confirm(ai?"L'agent IA va répondre à tous les messages, dans toutes les conversations. Continuer ?":"L'IA va s'arrêter dans toutes les conversations : personne ne recevra de réponse automatique, tu répondras toi-même. Continuer ?"))return;
+  gModeSet.busy=true;try{const {data:cur,error:e0}=await S.be.sb.from('settings').select('data').eq('id','concierge').maybeSingle();if(e0)throw e0;
+    const data={...((cur&&cur.data)||C.cfg||{}),on:ai};const {error}=await S.be.sb.from('settings').upsert({id:'concierge',data});if(error)throw error;C.cfg={...(C.cfg||{}),on:ai};
+    const {error:e2}=await S.be.sb.from('visit_chats').update({ai}).neq('ai',ai);if(e2)console.warn(e2);(C.chats||[]).forEach(x=>x.ai=ai);
+    toast(ai?'🤖 L\'IA répond maintenant à tous les messages':'🙋 C\'est toi qui réponds maintenant à tous les messages')}catch(_){toast("Le changement n'est pas passé. Vérifie ta connexion et réessaie.")}
+  gModeSet.busy=false;if(S.route.v==='inbox')render()}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gmode]');if(!b||!S.owner)return;e.preventDefault();gModeSet(b.dataset.gmode==='ai')});
 async function concPushVisitor(vid,text){try{if(!await accV2())return;const {data}=await S.be.sb.auth.getSession();const tok=data&&data.session&&data.session.access_token;if(!tok)return;await vsAcc({action:'notify',vid,text},tok)}catch(_){}}
 const vsHm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 function vVisit(){vsInit();const p=me();
@@ -3917,6 +3927,7 @@ function vInbox(){if(S.route.pane==='faq'){if(S.conc.tab!=='faq')S.conc.tab='faq
     <div class="wa-acts"><button class="wa-ib" data-ibsel="all" aria-label="Tout sélectionner" title="Tout sélectionner">☑</button></div></div>`:`<div class="wa-top"><button class="wa-ib" data-go="feed" aria-label="Retour">${I.back}</button><b class="wa-tt">${f==='arch'?'Archivées':'Discussions'}</b>
     <div class="wa-acts"><button class="wa-ib" data-ibsel="on" aria-label="Sélectionner plusieurs discussions" title="Sélectionner">☑</button><button class="wa-ib" data-iblink="1" aria-label="Mon lien">🔗</button><button class="wa-ib" data-ibtab="faq" aria-label="Nourrir l'IA">🧠</button><button class="wa-ib" data-concref="1" aria-label="Actualiser">↻</button></div></div>`}
    <h1 class="wa-h">${f==='arch'?'Archivées':'Discussions'}</h1>
+   ${f==='arch'?'':(()=>{const on=(C.cfg||{}).on!==false;return `<div class="wa-gmode"><div class="sw2" role="radiogroup" aria-label="Qui répond aux messages ?"><button type="button" class="${on?'on':''}" data-gmode="ai" role="radio" aria-checked="${on}">🤖 L'IA répond</button><button type="button" class="${on?'':'on me'}" data-gmode="me" role="radio" aria-checked="${!on}">🙋 Je réponds</button></div><small>${on?'L\'agent IA répond tout de suite à chaque personne qui écrit, dans toutes les conversations.':'L\'IA est coupée : personne ne reçoit de réponse automatique, c\'est toi qui réponds à chaque message.'}</small></div>`})()}
    ${f==='arch'?`<button class="wa-back" data-ibf="all">${I.back} Retour aux discussions</button>`:`<label class="wa-q">${I.search}<input id="ibQ" placeholder="Rechercher" value="${esc(C.q||'')}" autocomplete="off"></label>
    <div class="wa-chips">${[['all','Toutes'],['unread','Non lues'],['fav','Favoris']].map(([k,l])=>`<button type="button" class="${f===k?'on':''}" data-ibf="${k}">${l}</button>`).join('')}</div>
    ${dgList().length?`<div class="wa-chips dg-flt">${[['*','📂 Toutes les discussions'],['1',dgName('')],...dgList().map(x=>[x.id,dgName(x.id)])].map(([k,l])=>`<button type="button" class="${(C.dg===undefined?'*':C.dg===''?'1':C.dg)===k?'on':''}" data-ibdg="${k}">${esc(l)}</button>`).join('')}</div>`:''}
@@ -5500,4 +5511,8 @@ html:root[data-theme=light] .nav.cln .nav-in>button:not(.on),html:root[data-them
 .bc-opts{display:flex;flex-direction:column;gap:8px}.bc-opt{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--k-sf2);color:var(--k-tx);font:600 14.5px 'DM Sans',sans-serif}
 .bc-opt input{accent-color:#1B7C4F;width:18px;height:18px}.bc-opt span{flex:1}.bc-opt b{min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#A5DABE;color:#0C4029;font-size:13px}
 .bc-opt:has(input:disabled){opacity:.45}.bc-prog{margin-top:10px}.bc-prog div{height:8px;border-radius:4px;background:var(--k-sf2);overflow:hidden}.bc-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#60AF78,#1B7C4F);transition:width .2s}.bc-prog small{display:block;margin-top:6px;color:var(--k-mu)}
-.bc-sheet{max-height:92vh;overflow-y:auto}</style></body></html>
+.bc-sheet{max-height:92vh;overflow-y:auto}</style><style id="gmode-css">.wa .wa-gmode{margin:2px 0 12px}.wa .wa-gmode .sw2{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--w-sf,#051910);border:1px solid var(--w-ln,rgba(165,218,190,.14))}
+.wa .wa-gmode .sw2 button{flex:1;height:42px;border:0;border-radius:999px;background:transparent;color:var(--w-mu,#8DB39F);font:700 14px 'DM Sans',sans-serif}
+.wa .wa-gmode .sw2 button.on{background:linear-gradient(135deg,#3F9764,#146640);color:#fff;box-shadow:0 8px 16px -10px rgba(27,124,79,.8)}
+.wa .wa-gmode .sw2 button.on.me{background:linear-gradient(135deg,#A5DABE,#60AF78);color:#051910}
+.wa .wa-gmode small{display:block;margin:7px 6px 0;color:var(--w-mu,#8DB39F);font:500 12.5px/1.4 'DM Sans',sans-serif}</style></body></html>

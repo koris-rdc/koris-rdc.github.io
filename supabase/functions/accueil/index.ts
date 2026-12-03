@@ -104,9 +104,11 @@ Deno.serve(async (req) => {
     let reply = "";
     const GKEY = Deno.env.get("GEMINI_API_KEY"), AKEY = Deno.env.get("ANTHROPIC_API_KEY");
     const aiOn = pub.on && chat.ai !== false && (GKEY || AKEY);
-    if (chat.n_today > MAX_PER_DAY) {
+    if (!aiOn) {
+      reply = ""; // l'IA est coupée : c'est l'équipe qui répond, aucun message automatique
+    } else if (chat.n_today > MAX_PER_DAY) {
       reply = "Merci pour vos messages ! Un membre de l'équipe vous répondra bientôt ici.";
-    } else if (aiOn) {
+    } else {
       const hist = chat.msgs.filter((m: any) => m.role === "user" || m.role === "ai" || m.role === "admin").slice(-14)
         .map((m: any) => ({ role: m.role === "user" ? "user" : "assistant", content: media(String(m.text)).slice(0, 1500) }));
       while (hist.length && hist[0].role !== "user") hist.shift();
@@ -125,12 +127,10 @@ Deno.serve(async (req) => {
       if (GKEY) reply = await askGemini(GKEY, system, merged, audio);
       if (!reply && AKEY) reply = await askClaude(AKEY, system, merged);
       if (!reply) reply = "Merci pour votre message ! Un membre de l'équipe vous répond très vite ici.";
-    } else if (!row) {
-      reply = "Merci pour votre message ! Un membre de l'équipe vous répond très vite ici.";
     }
     const rAt = Date.now();
     // Première fois que cette personne écrit ? On lui envoie aussi la photo / vidéo de bienvenue choisie par l'équipe
-    const first = !(row?.msgs || []).some((m: any) => m.role === "ai" || m.role === "admin");
+    const first = !!aiOn && !(row?.msgs || []).some((m: any) => m.role === "ai" || m.role === "admin");
     if (reply) chat.msgs.push({ role: "ai", text: reply, at: rAt });
     const more: any[] = [];
     if (first) {
