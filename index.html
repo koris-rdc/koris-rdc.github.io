@@ -3732,6 +3732,38 @@ async function vsPushOn(quiet){const b=$('#vsPushB');
     await vsAcc({action:'sub',vid:VS.vid,sub:sub.toJSON()});ls.set('vsPush',VS.vid);if(!quiet)toast("C'est noté ✓ Vous serez prévenu(e) des réponses");vsPushDraw()}
   catch(_){toast("L'activation n'a pas abouti. Réessayez dans un instant.");vsPushDraw()}}
 /* l'admin répond : on prévient le visiteur sur son téléphone */
+
+/* =================== Message à tous (messagerie admin) =================== */
+const bcFirst=s=>String(s||'').trim().split(/\s+/)[0]||'';
+function bcTargets(kind){const C=S.conc;
+  if(kind==='sel')return (C.chats||[]).filter(x=>C.sel&&C.sel.has(x.id)).map(x=>({k:'v',id:x.id,name:x.name||'',ph:x.phone||''}));
+  if(kind==='members')return Object.entries(S.profiles).filter(([id,x])=>id!==S.be.uid&&x&&!x.test&&!x.banned&&!(x.deleted)).map(([id,x])=>({k:'m',id,name:x.firstName||fullName(x)||''}));
+  let L=(C.chats||[]).filter(x=>!ibIs('arch',x.id));if(kind&&kind.startsWith('dg:')){const g=kind.slice(3);L=L.filter(x=>(x.grp||'')===(g==='1'?'':g))}
+  return L.map(x=>({k:'v',id:x.id,name:x.name||'',ph:x.phone||''}))}
+function bcSheet(pre){const L=$('#layer');const C=S.conc;const nV=(C.chats||[]).filter(x=>!ibIs('arch',x.id)).length;const nM=bcTargets('members').length;const nS=C.sel?C.sel.size:0;
+  const opts=[...(pre==='sel'&&nS?[['sel',`✅ Les discussions sélectionnées`,nS]]:[]),['all','💬 Toutes les personnes qui m\'ont écrit',nV],...(dgList().length?[['dg:1',`📂 ${dgName('')}`,bcTargets('dg:1').length],...dgList().map(g=>['dg:'+g.id,`📂 ${dgName(g.id)}`,bcTargets('dg:'+g.id).length])]:[]),['members','👥 Tous les membres de Koris (dans l\'appli)',nM]];
+  const first=opts[0][0];
+  L.innerHTML=`<div class="sheet-bg" id="sbg"><div class="sheet wa-sheet bc-sheet" role="dialog" aria-label="Message à tous"><span class="grab"></span><h2 style="font-size:20px">📣 Message à tous</h2>
+   <p class="hint" style="padding:0;margin:0 0 10px">À qui envoyer ?</p>
+   <div class="bc-opts">${opts.map(([k,l,n],i)=>`<label class="bc-opt"><input type="radio" name="bcK" value="${esc(k)}" ${k===first?'checked':''} ${n?'':'disabled'}><span>${esc(l)}</span><b>${n}</b></label>`).join('')}</div>
+   <label class="field" style="margin-top:12px"><span>Ton message</span><textarea id="bcT" maxlength="1200" style="min-height:130px" placeholder="Bonjour {prénom} 👋&#10;Une bonne nouvelle chez Koris…"></textarea></label>
+   <small class="hint" style="padding:0;display:block">Écris <b>{prénom}</b> : il sera remplacé par le prénom de chaque personne. Chacun reçoit le message dans sa propre conversation (comme si tu lui écrivais), avec une notification s'il les a activées.</small>
+   <p class="err" id="bcE" role="alert"></p><div class="bc-prog" id="bcP" hidden><div><i id="bcBar"></i></div><small id="bcTx"></small></div>
+   <button type="button" class="btn btn-primary" id="bcGo" style="width:100%;margin-top:10px">Envoyer</button></div></div>`;
+  const close=()=>{if(!bcSheet.busy)L.innerHTML=''};$('#sbg').onclick=e=>{if(e.target.id==='sbg')close()};
+  setTimeout(()=>{try{$('#bcT').focus()}catch(_){}},200);
+  $('#bcGo').onclick=async()=>{const txt=$('#bcT').value.trim(),E=$('#bcE');E.textContent='';if(!txt){E.textContent='Écris ton message.';return}
+    const k=(document.querySelector('input[name=bcK]:checked')||{}).value;const T=bcTargets(k);if(!T.length){E.textContent='Personne à qui envoyer.';return}
+    if(!confirm(`Envoyer ce message à ${T.length} personne${T.length>1?'s':''} ?`))return;
+    bcSheet.busy=true;const B=$('#bcGo');B.disabled=true;B.textContent='Envoi en cours…';$('#bcP').hidden=false;let ok=0,ko=0,done=0;
+    const one=async x=>{const nm=bcFirst(x.name);const msg=txt.replace(/(\s*)\{pr[ée]nom\}/gi,(m0,sp)=>nm?sp+nm:'');
+      try{if(x.k==='m'){await S.be.sendMsg(x.id,msg)}else{const {data,error}=await S.be.sb.from('visit_chats').select('msgs').eq('id',x.id).maybeSingle();if(error)throw error;const cur=(data&&data.msgs)||[];
+          const at=Date.now()+Math.floor(Math.random()*50);const {error:e2}=await S.be.sb.from('visit_chats').update({msgs:[...cur,{role:'admin',text:msg,at}].slice(-200),updated_at:new Date().toISOString()}).eq('id',x.id);if(e2)throw e2;concPushVisitor(x.id,msg)}ok++}
+      catch(_){ko++}done++;$('#bcBar').style.width=Math.round(done/T.length*100)+'%';$('#bcTx').textContent=`${done} / ${T.length} envoyé${done>1?'s':''}${ko?` · ${ko} échec${ko>1?'s':''}`:''}`};
+    for(let i=0;i<T.length;i+=4){await Promise.all(T.slice(i,i+4).map(one))}
+    bcSheet.busy=false;B.disabled=false;B.textContent='Fermer';B.onclick=()=>{L.innerHTML=''};
+    toast(`📣 Message envoyé à ${ok} personne${ok>1?'s':''}${ko?` (${ko} échec${ko>1?'s':''})`:''}`);if(k==='sel'){S.conc.sel=null}concLoad().then(()=>{if(S.route.v==='inbox')render()}).catch(()=>{})}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-bc]');if(!b||!S.owner)return;e.preventDefault();e.stopPropagation();bcSheet(b.dataset.bc)},true);
 async function concPushVisitor(vid,text){try{if(!await accV2())return;const {data}=await S.be.sb.auth.getSession();const tok=data&&data.session&&data.session.access_token;if(!tok)return;await vsAcc({action:'notify',vid,text},tok)}catch(_){}}
 const vsHm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 function vVisit(){vsInit();const p=me();
@@ -3888,10 +3920,11 @@ function vInbox(){if(S.route.pane==='faq'){if(S.conc.tab!=='faq')S.conc.tab='faq
    ${f==='arch'?`<button class="wa-back" data-ibf="all">${I.back} Retour aux discussions</button>`:`<label class="wa-q">${I.search}<input id="ibQ" placeholder="Rechercher" value="${esc(C.q||'')}" autocomplete="off"></label>
    <div class="wa-chips">${[['all','Toutes'],['unread','Non lues'],['fav','Favoris']].map(([k,l])=>`<button type="button" class="${f===k?'on':''}" data-ibf="${k}">${l}</button>`).join('')}</div>
    ${dgList().length?`<div class="wa-chips dg-flt">${[['*','📂 Toutes les discussions'],['1',dgName('')],...dgList().map(x=>[x.id,dgName(x.id)])].map(([k,l])=>`<button type="button" class="${(C.dg===undefined?'*':C.dg===''?'1':C.dg)===k?'on':''}" data-ibdg="${k}">${esc(l)}</button>`).join('')}</div>`:''}
+   <button type="button" class="wa-bc" data-bc="1"><span>📣</span><div><b>Message à tous</b><small>Envoyer un même message à toutes les personnes qui t'ont écrit, ou à tous les membres</small></div><i>›</i></button>
    <button type="button" class="wa-arch" data-ibf="arch"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></span><b>Archivées</b><span class="n">${unArch?unArch:nArch||''}</span></button>`}
    ${C.chatErr?`<div class="warn" style="margin:10px 0">Pour recevoir les conversations, exécute « koris-messagerie.sql » dans Supabase.</div>`:''}
    <div id="ibList" class="wa-list">${C.chats===null?'<div class="loading" style="min-height:30vh"><div class="spin"></div></div>':ibRows()}</div>
-   ${SEL?`<div class="wa-selact"><button type="button" data-ibsel="arch" ${SEL.size?'':'disabled'}>🗄️ ${f==='arch'?'Désarchiver':'Archiver'}</button><button type="button" class="del" data-ibsel="del" ${SEL.size?'':'disabled'}>🗑️ Supprimer${SEL.size?' ('+SEL.size+')':''}</button></div>`:''}</section>`}
+   ${SEL?`<div class="wa-selact"><button type="button" data-bc="sel" ${SEL.size?'':'disabled'}>📣 Écrire</button><button type="button" data-ibsel="arch" ${SEL.size?'':'disabled'}>🗄️ ${f==='arch'?'Désarchiver':'Archiver'}</button><button type="button" class="del" data-ibsel="del" ${SEL.size?'':'disabled'}>🗑️ Supprimer${SEL.size?' ('+SEL.size+')':''}</button></div>`:''}</section>`}
 async function ibSel(k){const C=S.conc;
   if(k==='on'){C.sel=new Set();return render()}
   if(k==='off'){C.sel=null;return render()}
@@ -5462,4 +5495,9 @@ html:root[data-theme=dark] .fb-seg button.on,html:root[data-theme=dark] .fbp-tab
 .fb-cap.big{background:linear-gradient(150deg,#051910,#146640 55%,#60AF78 130%)}
 .fbp3 .fbp-tabs button.on{border-bottom-color:#1B7C4F;background:none}
 html:root[data-theme=light] .nav.cln .nav-in>button:not(.on),html:root[data-theme=light] .nav.cln .nav-in>button:not(.on) *{color:#0C4029!important}
-</style></body></html>
+</style><style id="bc-css">.wa .wa-bc{display:flex;align-items:center;gap:12px;width:100%;margin:10px 0 2px;padding:12px 14px;border:0;border-radius:18px;background:linear-gradient(135deg,#1B7C4F,#0C4029);color:#fff;text-align:left}
+.wa .wa-bc>span{font-size:24px}.wa .wa-bc div{flex:1;min-width:0}.wa .wa-bc b{display:block;font:800 15.5px 'DM Sans',sans-serif}.wa .wa-bc small{display:block;font:500 12.5px/1.35 'DM Sans',sans-serif;opacity:.85}.wa .wa-bc i{font-style:normal;font-size:24px;opacity:.8}
+.bc-opts{display:flex;flex-direction:column;gap:8px}.bc-opt{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--k-sf2);color:var(--k-tx);font:600 14.5px 'DM Sans',sans-serif}
+.bc-opt input{accent-color:#1B7C4F;width:18px;height:18px}.bc-opt span{flex:1}.bc-opt b{min-width:28px;text-align:center;padding:2px 8px;border-radius:999px;background:#A5DABE;color:#0C4029;font-size:13px}
+.bc-opt:has(input:disabled){opacity:.45}.bc-prog{margin-top:10px}.bc-prog div{height:8px;border-radius:4px;background:var(--k-sf2);overflow:hidden}.bc-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#60AF78,#1B7C4F);transition:width .2s}.bc-prog small{display:block;margin-top:6px;color:var(--k-mu)}
+.bc-sheet{max-height:92vh;overflow-y:auto}</style></body></html>
