@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="koris_nuit">#051910</color>
+    <color name="koris_noir">#000000</color>
+    <style name="Theme.Koris" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:statusBarColor">@color/koris_nuit</item>
+        <item name="android:navigationBarColor">@color/koris_nuit</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

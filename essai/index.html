@@ -2888,7 +2888,7 @@ const fx={tap(){},
   ok(){buzz([20,50,30])}};
 ['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>loadSnd(),{once:true,passive:true}));
 const APK_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg>';
-function apkOk(){try{if(sessionStorage.getItem('koris:twa'))return false}catch(_){}return /Android/i.test(navigator.userAgent)}
+function apkOk(){if(/KorisApp/.test(navigator.userAgent))return false;try{if(sessionStorage.getItem('koris:twa'))return false}catch(_){}return /Android/i.test(navigator.userAgent)}
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('#apkDl');if(!a)return;setTimeout(()=>toast("Téléchargement lancé : ouvre Koris.apk dans tes Téléchargements, puis touche « Installer »"),300)});
 function openSettings(){const L=$('#layer');
   L.innerHTML=`<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-label="Réglages"><span class="grab"></span><h2 style="font-size:20px">Réglages</h2>
