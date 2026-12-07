@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>Koris Pro · Messages clients</title>
+<title>Madame K · Messages clients</title>
 <meta name="theme-color" content="#0B6E5B">
 <link rel="manifest" href="/pro/manifest.webmanifest">
 <link rel="icon" href="/icon-192-v2.png"><link rel="apple-touch-icon" href="/icon-180-v2.png">
@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-/* Koris Pro — boîte de réception · « chaleureux africain moderne » : eucalyptus + ambre */
+/* Madame K — boîte de réception · « chaleureux africain moderne » : eucalyptus + ambre */
 :root{
   --brand:#0B6E5B;--brand-2:#08584A;--brand-soft:#E3F1EC;--accent:#F59F00;--accent-soft:#FFF4DB;
   --ink:#10201C;--muted:#5B6B66;--line:#E2E9E6;--bg:#F4F7F5;--chat:#EEF3F0;--surface:#fff;--surface-2:#F8FAF9;
@@ -219,6 +219,7 @@ const hm=d=>new Date(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-dig
 const when=d=>{const x=new Date(d),t=new Date();if(x.toDateString()===t.toDateString())return hm(d);const y=new Date();y.setDate(t.getDate()-1);if(x.toDateString()===y.toDateString())return 'Hier';if((t-x)<6*864e5)return x.toLocaleDateString('fr-FR',{weekday:'short'});return x.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})};
 const dayLbl=d=>{const x=new Date(d),t=new Date(),y=new Date();y.setDate(t.getDate()-1);if(x.toDateString()===t.toDateString())return "Aujourd'hui";if(x.toDateString()===y.toDateString())return 'Hier';return x.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})};
 const fmtD=s=>{s=Math.round(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.length===10&&d[0]==='0')d='243'+d.slice(1);if(d.length===9)d='243'+d;return d.length>=11?d:''};
 const link=s=>`${SITE}/c/?b=${s.slug}`;
 function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2700)}
 async function copy(t,msg='Copié'){try{await navigator.clipboard.writeText(t);toast(msg)}catch(_){prompt('Copiez :',t)}}
@@ -235,11 +236,11 @@ async function boot(){
 }
 function loginView(err=''){
   $('#app').innerHTML=`<div class="scr login"><form class="lcard" id="fL">
-   <div class="logo">${ic('msg')}</div><h1>Koris Pro</h1><p class="sub">Tous les messages de vos clients, au même endroit.</p>
-   <label class="fl">E-mail<input class="in" id="lE" type="email" autocomplete="username" required placeholder="vous@gmail.com"></label>
+   <div class="logo">${ic('msg')}</div><h1>Madame K</h1><p class="sub">Tous les messages de vos clients, au même endroit.</p>
+   <label class="fl">E-mail<input class="in" id="lE" type="email" autocomplete="username" required placeholder="vous@gmail.com" value="tiyachrimos@gmail.com"></label>
    <label class="fl">Mot de passe<input class="in" id="lP" type="password" autocomplete="current-password" required placeholder="••••••••"></label>
    <p class="err" id="lErr">${esc(err)}</p><button class="cta" id="lB">${ic('lock')}Se connecter</button>
-   <p class="sub" style="margin:14px 0 0;font-size:12px">Utilisez votre compte administrateur Koris.</p></form></div>`;
+   <p class="sub" style="margin:14px 0 0;font-size:12px">Connectez-vous avec votre compte Gmail.</p></form></div>`;
   $('#fL').onsubmit=async e=>{e.preventDefault();const b=$('#lB');b.disabled=true;b.textContent='Connexion…';
     const {error}=await sb.auth.signInWithPassword({email:$('#lE').value.trim(),password:$('#lP').value});
     if(error){$('#lErr').textContent=/Invalid/i.test(error.message)?'E-mail ou mot de passe incorrect.':'Connexion impossible. Vérifiez votre internet.';b.disabled=false;b.innerHTML=ic('lock')+'Se connecter';return}
@@ -250,7 +251,7 @@ function loginView(err=''){
 function homeView(){
   $('#app').innerHTML=`<div class="scr" id="home">
    <div id="net"></div>
-   <div class="top"><h2>Messages <small>PRO</small></h2>
+   <div class="top"><h2>Madame K</h2>
     <button class="tb" id="bShops" aria-label="Mes boutiques">${ic('store')}</button>
     <button class="tb" id="bSet" aria-label="Réglages">${ic('gear')}</button></div>
    <div class="search"><label>${ic('search','ic s')}<input id="q" type="search" placeholder="Rechercher un client, un numéro…" autocomplete="off"></label></div>
@@ -280,7 +281,7 @@ function renderList(){
   const un=S.chats.filter(c=>c.unread>0&&!c.archived).length;
   const chips=[['all','Toutes'],['un','Non lues',un],...S.shops.map(s=>['s:'+s.id,s.name]),['l:commande','Commandes'],['l:paye','Payés'],['arch','Archivées']];
   $('#chips').innerHTML=chips.map(([k,t,n])=>`<button class="chip${S.f===k?' on':''}" data-f="${k}">${esc(t)}${n?`<i>${n}</i>`:''}</button>`).join('');
-  document.title=(un?`(${un}) `:'')+'Koris Pro · Messages clients';
+  document.title=(un?`(${un}) `:'')+'Madame K · Messages clients';
   if(S.loading){$('#list').innerHTML=Array.from({length:7},()=>`<div class="skr"><div class="sk" style="width:50px;height:50px;border-radius:50%"></div><div style="flex:1;display:grid;gap:8px"><div class="sk" style="height:14px;width:55%"></div><div class="sk" style="height:12px;width:80%"></div></div></div>`).join('');return}
   const L=filtered();
   if(!L.length){
@@ -429,7 +430,7 @@ function clientSheet(id){const c=S.chats.find(x=>x.id===id);const s=shopOf(c);
     <div class="tg"><div><b>Épingler en haut</b><small>Garder ce client en tête de liste</small></div><button class="swi${c.pinned?' on':''}" id="kPin" aria-label="Épingler"></button></div></div>
    <button class="menu-it" id="kAr">${ic('arch')}${c.archived?'Désarchiver':'Archiver la discussion'}</button>
    <button class="menu-it red" id="kDel">${ic('trash')}Supprimer la discussion</button>`,
-   ()=>{const n=$('#kN').value.trim()||c.name,t=$('#kT').value.replace(/[^\d+ ]/g,''),no=$('#kNo').value;if(n!==c.name||t!==c.phone||no!==c.note){setChat(id,{name:n,phone:t,note:no});if(S.open===id)openChatHeader(id)}});
+   ()=>{const n=$('#kN').value.trim()||c.name,t=$('#kT').value.replace(/[^\d+ ]/g,''),no=$('#kNo').value;if(n!==c.name||t!==c.phone||no!==c.note){setChat(id,{name:n,phone:t,phone_norm:normPhone(t),note:no});if(S.open===id)openChatHeader(id)}});
   el.querySelector('#kL').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;const v=c.label===b.dataset.l?'':b.dataset.l;el.querySelectorAll('[data-l]').forEach(x=>x.classList.toggle('on',x.dataset.l===v));setChat(id,{label:v})};
   const cp=el.querySelector('#kCp');if(cp)cp.onclick=()=>copy(c.phone,'Numéro copié');
   const ai=el.querySelector('#kAi');if(ai)ai.onclick=()=>{ai.classList.toggle('on');setChat(id,{ai:ai.classList.contains('on')},ai.classList.contains('on')?"L'IA répond à ce client":'Vous répondez vous-même')};

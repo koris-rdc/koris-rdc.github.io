@@ -1,4 +1,4 @@
-// Koris Pro — messagerie clients des boutiques (fonction Supabase « pro »)
+// Madame K — messagerie clients des boutiques (fonction Supabase « pro »)
 // Page client : https://koris-rdc.github.io/c/?b=<boutique>   ·   Boîte de réception : https://koris-rdc.github.io/pro/
 // Secrets utilisés (déjà présents dans le projet) : GEMINI_API_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
 // À déployer SANS vérification JWT (les clients n'ont pas de compte).
@@ -32,16 +32,23 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || "");
 
-    // ---- Nouveau client : crée sa discussion avec la boutique ----
+    // ---- Client : connexion avec son numéro WhatsApp + son nom (nouveau ou retour) ----
     if (action === "start") {
       const { data: shop } = await sb.from("pro_shops").select("id").eq("slug", String(body.slug || "").toLowerCase()).maybeSingle();
       if (!shop) return json({ error: "boutique introuvable" }, 404);
-      const name = String(body.name || "").trim().slice(0, 60);
+      const name = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 60);
       if (name.length < 2) return json({ error: "nom requis" }, 400);
-      const phone = String(body.phone || "").replace(/[^\d+ ]/g, "").slice(0, 20);
-      const { data, error } = await sb.from("pro_chats").insert({ shop_id: shop.id, name, phone }).select("token").single();
+      const phone = String(body.phone || "").replace(/[^\d+ ]/g, "").trim().slice(0, 20);
+      const pn = normPhone(phone);
+      if (pn.length < 11) return json({ error: "numero invalide" }, 400);
+      const { data: old } = await sb.from("pro_chats").select("token,name").eq("shop_id", shop.id).eq("phone_norm", pn).maybeSingle();
+      if (old) {
+        if (!sameName(old.name, name)) return json({ error: "nom different" }, 409);
+        return json({ token: old.token, back: true, name: old.name });
+      }
+      const { data, error } = await sb.from("pro_chats").insert({ shop_id: shop.id, name, phone, phone_norm: pn }).select("token").single();
       if (error) return json({ error: "création impossible" }, 500);
-      return json({ token: data.token });
+      return json({ token: data.token, name });
     }
 
     // ---- L'administrateur a répondu : on prévient le client ----
@@ -147,13 +154,18 @@ Deno.serve(async (req) => {
   }
 });
 
+// 0812345678 / +243 812 345 678 / 243812345678 → 243812345678
+function normPhone(p: string) { let d = p.replace(/\D/g, ""); if (d.startsWith("00")) d = d.slice(2); if (d.length === 10 && d.startsWith("0")) d = "243" + d.slice(1); if (d.length === 9) d = "243" + d; return d; }
+const nn = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, "").trim().split(/\s+/);
+function sameName(a: string, b: string) { const x = nn(a), y = nn(b); return x.join(" ") === y.join(" ") || (x[0] !== "" && x[0] === y[0]); }
+
 function b64(u: Uint8Array) { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
 
 async function push(sb: any, q: any, p: { title: string; body: string; url: string; tag: string }) {
   const pub = Deno.env.get("VAPID_PUBLIC_KEY"), priv = Deno.env.get("VAPID_PRIVATE_KEY");
   if (!pub || !priv) return;
   try {
-    webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") || "mailto:aide@koris.cd", pub, priv);
+    webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") || "mailto:tiyachrimos@gmail.com", pub, priv);
     const { data: subs } = await q;
     const payload = JSON.stringify({ ...p, url: SITE + p.url });
     await Promise.all((subs || []).map(async (s: any) => {

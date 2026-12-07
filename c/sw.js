@@ -1,4 +1,4 @@
-/* Koris Pro — notifications du client (réponse de la boutique) */
+/* Madame K — notifications du client (réponse de la boutique) */
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(_){d={body:e.data&&e.data.text()}}

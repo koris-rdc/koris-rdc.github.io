@@ -1,4 +1,4 @@
-/* Koris Pro — notifications des nouveaux messages clients */
+/* Madame K — notifications des nouveaux messages clients */
 const CACHE='kp-v1';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['/pro/','/pro/manifest.webmanifest'])).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('kp-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

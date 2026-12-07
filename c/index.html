@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 <style>
-/* Koris Pro — page client · direction : « chaleureux africain moderne », eucalyptus + ambre */
+/* Madame K — page client · direction : « chaleureux africain moderne », eucalyptus + ambre */
 :root{
   --brand:#0B6E5B; --brand-2:#08584A; --brand-soft:#E3F1EC; --accent:#F59F00;
   --ink:#10201C; --muted:#5B6B66; --line:#E2E9E6; --bg:#EEF3F0; --surface:#fff;
@@ -167,17 +167,24 @@ function helloCard(){const av=shop.logo?`<img src="${esc(shop.logo)}" alt="">`:e
   <div class="badges"><span>${ic('shield')}Discussion privée</span><span>${ic('zap')}Réponse rapide</span></div></div>`}
 function renderHello(){$('#feed').innerHTML=helloCard()+`<div class="row them"><div class="b">${linkify(shop.welcome)}<div class="meta">${hm(Date.now())}</div></div></div>`}
 function renderForm(){
+  const last=JSON.parse(ls.get('kp:me')||'{}');
   $('#ft').innerHTML=`<form class="form" id="fStart" autocomplete="on">
-   <label>Votre nom<input id="iName" name="name" required minlength="2" maxlength="60" placeholder="Ex. : Grâce Mbuyi" autocomplete="name"></label>
-   <label>Votre numéro (facultatif)<input id="iPhone" name="tel" type="tel" inputmode="tel" maxlength="20" placeholder="Ex. : 081 234 5678" autocomplete="tel"></label>
+   <div style="font:600 16px var(--f-title)">Connectez-vous pour discuter</div>
+   <label>Votre numéro WhatsApp<input id="iPhone" name="tel" type="tel" inputmode="tel" required maxlength="20" placeholder="Ex. : 081 234 5678" autocomplete="tel" value="${esc(last.phone||'')}"></label>
+   <label>Votre nom<input id="iName" name="name" required minlength="2" maxlength="60" placeholder="Ex. : Grâce Mbuyi" autocomplete="name" value="${esc(last.name||'')}"></label>
    <div class="err" id="fErr"></div>
-   <button class="cta" id="bStart">${ic('send')}Commencer la discussion</button>
-   <div class="small">Votre numéro n'est visible que par la boutique.</div></form>`;
-  $('#fStart').onsubmit=async e=>{e.preventDefault();const n=$('#iName').value.trim();if(n.length<2){$('#fErr').textContent='Écrivez votre nom.';return}
+   <button class="cta" id="bStart">${ic('send')}Entrer dans la discussion</button>
+   <div class="small">Déjà venu ? Mettez le même numéro et le même nom pour retrouver votre discussion. Votre numéro n'est visible que par la boutique.</div></form>`;
+  $('#fStart').onsubmit=async e=>{e.preventDefault();const n=$('#iName').value.trim(),ph=$('#iPhone').value.trim();
+    if(ph.replace(/\D/g,'').length<9){$('#fErr').textContent='Écrivez votre numéro WhatsApp complet.';return}
+    if(n.length<2){$('#fErr').textContent='Écrivez votre nom.';return}
     const b=$('#bStart');b.disabled=true;b.textContent='Un instant…';
-    try{const j=await api('start',{slug,name:n,phone:$('#iPhone').value});token=j.token;ls.set(TK,token);renderComposer();await poll(true);startPoll();$('#tx').focus()}
-    catch(_){$('#fErr').textContent='Impossible de démarrer. Vérifiez votre connexion et réessayez.';b.disabled=false;b.innerHTML=ic('send')+'Commencer la discussion'}};
+    try{const j=await api('start',{slug,name:n,phone:ph});token=j.token;ls.set(TK,token);ls.set('kp:me',JSON.stringify({phone:ph,name:n}));renderComposer();await poll(true);startPoll();askNotif()}
+    catch(er){const m=String(er.message||'');
+      $('#fErr').textContent=m.includes('nom different')?'Ce numéro est déjà enregistré avec un autre nom. Écrivez le même nom que la première fois.':m.includes('numero')?'Ce numéro ne semble pas valide. Vérifiez-le.':'Connexion impossible. Vérifiez votre internet et réessayez.';
+      b.disabled=false;b.innerHTML=ic('send')+'Entrer dans la discussion'}};
 }
+function logout(){if(!confirm('Se déconnecter de cette discussion ? Vous pourrez revenir avec votre numéro et votre nom.'))return;ls.set(TK,'');location.reload()}
 
 /* ---------- Rendu du fil ---------- */
 function render(){
@@ -222,7 +229,7 @@ function renderComposer(){
    <textarea id="tx" rows="1" placeholder="Écrire un message" maxlength="2000"></textarea></div>
    <div class="rec" id="rec"><i class="rd"></i><b id="rT">0:00</b><button id="rX">Annuler</button></div>
    <button class="send" id="bGo" aria-label="Message vocal">${ic('mic')}</button></div>
-   <input type="file" id="fl" accept="image/*" hidden><div class="brandline">Discussion privée et sécurisée · Koris Pro</div>`;
+   <input type="file" id="fl" accept="image/*" hidden><div class="brandline">Discussion privée · Madame K · <a href="#" onclick="logout();return false" style="color:inherit">Se déconnecter</a></div>`;
   const tx=$('#tx'),go=$('#bGo');
   const sync=()=>{tx.style.height='auto';tx.style.height=Math.min(tx.scrollHeight,132)+'px';go.innerHTML=ic(tx.value.trim()||rec?'send':'mic');go.setAttribute('aria-label',tx.value.trim()?'Envoyer':'Message vocal')};
   tx.oninput=sync;
