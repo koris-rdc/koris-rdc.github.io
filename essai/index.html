@@ -3697,12 +3697,16 @@ async function vsVidFor(name){const key=name.normalize('NFD').replace(/[\u0300-\
   try{const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('koris-visit:'+key+(VS_GRP?'#'+VS_GRP:'')))).slice(0,16);h[6]=(h[6]&15)|64;h[8]=(h[8]&63)|128;
     const x=[...h].map(b=>b.toString(16).padStart(2,'0')).join('');return `${x.slice(0,8)}-${x.slice(8,12)}-${x.slice(12,16)}-${x.slice(16,20)}-${x.slice(20)}`}catch(_){return null}}
 const vsUuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:r&3|8).toString(16)});
-function vsInit(){if(VS.msgs)return;
+const vsWa=()=>(VS.cfg&&VS.cfg.gate)==='wa';
+const vsLogo=()=>VS.cfg&&VS.cfg.theme==='butter'?`<b class="vs-l">${esc(String(VS.cfg.name||'K').trim()[0]||'K')}</b>`:'<img src="/icon-192-boreal.png" alt="">';
+const vsWaOk=()=>!!(ls.get('vsWa'+VSG,null)||{}).ph;
+const vsDigits=v=>{let d=String(v||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.length===9)d='243'+d;if(d.length===10&&d[0]==='0')d='243'+d.slice(1);return d};
+function vsInit(){if(VS.msgs)return;{const c=ls.get('vsCfg'+VSG,null);if(c){VS.cfg={...VS.cfg,...(c.gate?{gate:c.gate}:{}),...(c.theme?{theme:c.theme}:{}),...(c.name?{name:c.name}:{})}}}
   if(VISIT_LINK.fresh){['vsName','vsVid'+VSG,'vsMsgs'+VSG,'vsLast'+VSG,'vsContact'].forEach(k=>{try{localStorage.removeItem('koris:'+k)}catch(_){}});VISIT_LINK.fresh=false;try{const u=new URL(location.href);u.searchParams.delete('nouveau');history.replaceState(history.state,'',u)}catch(_){}}
   VS.name=ls.get('vsName','');VS.vid=ls.get('vsVid'+VSG,'')||vsUuid();ls.set('vsVid'+VSG,VS.vid);VS.msgs=ls.get('vsMsgs'+VSG,[]);VS.last=ls.get('vsLast'+VSG,0);
   if(!VS.cfgDone){VS.cfgDone=true;const sb=sbClient&&sbClient();
     (sb?sb.from('settings').select('data').eq('id','concierge').maybeSingle().then(({data})=>data?.data||{}):Promise.resolve({})).then(c=>{VS.local=c;if(c.name)VS.cfg.name=c.name;if(c.welcome)VS.cfg.welcome=c.welcome;if(S.route.v==='visit')vsDraw(true)}).catch(()=>{});
-    vsCall({action:'config'}).then(c=>{VS.cfg={...VS.cfg,...c};VS.fn=true;if(S.route.v==='visit')vsDraw(true)}).catch(()=>{VS.fn=false})}}
+    vsCall({action:'config'}).then(c=>{const g0=vsWa(),t0=VS.cfg.theme;VS.cfg={...VS.cfg,...c};VS.fn=true;ls.set('vsCfg'+VSG,{gate:c.gate||'',theme:c.theme||'',name:c.name||''});if(S.route.v==='visit'){if(vsWa()!==g0||VS.cfg.theme!==t0)render();else vsDraw(true)}}).catch(()=>{VS.fn=false})}}
 const ACC_FNS=[SB_URL+'/functions/v1/koris-ia',ACC_FN];let accIx=0;
 async function vsCall(body,ms){let err;for(let i=accIx;i<ACC_FNS.length;i++){
     try{const ac=window.AbortController?new AbortController():null,to=ms&&ac?setTimeout(()=>ac.abort(),ms):0;let r;try{r=await fetch(ACC_FNS[i],{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+SB_KEY},body:JSON.stringify(VS_GRP&&!body.grp?{...body,grp:VS_GRP}:body),signal:ac?ac.signal:undefined})}finally{clearTimeout(to)}
@@ -3774,6 +3778,62 @@ async function gModeSet(ai){const C=S.conc;if(gModeSet.busy)return;if(((C.cfg||{
     toast(ai?'🤖 L\'IA répond maintenant à tous les messages':'🙋 C\'est toi qui réponds maintenant à tous les messages')}catch(_){toast("Le changement n'est pas passé. Vérifie ta connexion et réessaie.")}
   gModeSet.busy=false;if(S.route.v==='inbox')render()}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gmode]');if(!b||!S.owner)return;e.preventDefault();gModeSet(b.dataset.gmode==='ai')});
+
+/* =================== Réglages partagés (liste noire, groupes) =================== */
+async function cfgPatch(fn){const {data:cur,error:e0}=await S.be.sb.from('settings').select('data').eq('id','concierge').maybeSingle();if(e0)throw e0;
+  const d={...((cur&&cur.data)||S.conc.cfg||{})};fn(d);const {error}=await S.be.sb.from('settings').upsert({id:'concierge',data:d});if(error)throw error;
+  const keep=S.conc.cfg||{};S.conc.cfg={...keep,blocked:d.blocked,lists:d.lists};return d}
+async function blkList(phone,on){const ph=String(phone||'').replace(/\D/g,'');if(!ph)return;await cfgPatch(d=>{const L=new Set(Array.isArray(d.blocked)?d.blocked:[]);on?L.add(ph):L.delete(ph);d.blocked=[...L].slice(-2000)})}
+/* =================== Groupes : diffusion à plusieurs clients (ils ne se voient pas) =================== */
+const grpAll=()=>Array.isArray((S.conc.cfg||{}).lists)?S.conc.cfg.lists:[];
+const grpCount=g=>(g.members||[]).filter(id=>(S.conc.chats||[]).some(x=>x.id===id)).length;
+function grpSheet(){const L=$('#layer');const G=grpAll();
+  L.innerHTML=`<div class="sheet-bg" id="sbg"><div class="sheet wa-sheet grp-sheet" role="dialog" aria-label="Groupes"><span class="grab"></span><h2 style="font-size:20px">👥 Groupes</h2>
+   <p class="hint" style="padding:0;margin:0 0 10px">Mets plusieurs clients dans un groupe et envoie-leur le même message. <b>Ils ne se voient pas entre eux</b> : chacun le reçoit dans sa discussion privée avec toi.</p>
+   <div class="grp-list">${G.length?G.map(g=>`<button type="button" class="grp-row" data-grpopen="${esc(g.id)}"><span class="grp-ic">👥</span><div><b>${esc(g.name)}</b><small>${grpCount(g)} membre${grpCount(g)>1?'s':''}${(g.log||[]).length?' · dernier envoi '+ibTime((g.log||[])[0].at):''}</small></div><i>›</i></button>`).join(''):'<div class="wa-empty" style="padding:18px 0">Aucun groupe pour l\'instant.</div>'}</div>
+   <button type="button" class="btn btn-primary" data-grpnew="1" style="width:100%;margin-top:12px">＋ Nouveau groupe</button></div></div>`;
+  $('#sbg').onclick=async e=>{if(e.target.id==='sbg'){L.innerHTML='';return}const o=e.target.closest('[data-grpopen]');if(o)return grpOpen(o.dataset.grpopen);
+    if(e.target.closest('[data-grpnew]')){const n=(prompt('Nom du groupe (ex. : Clientes VIP)')||'').trim().slice(0,40);if(!n)return;
+      const g={id:'g'+Date.now().toString(36),name:n,members:[],log:[]};try{await cfgPatch(d=>{d.lists=[...(Array.isArray(d.lists)?d.lists:[]),g]});toast('Groupe créé ✓');grpOpen(g.id,true)}catch(_){toast("Création impossible pour le moment")}}}}
+function grpOpen(gid,addNow){const g=grpAll().find(x=>x.id===gid);if(!g)return grpSheet();const L=$('#layer');const n=grpCount(g);
+  L.innerHTML=`<div class="wa-chat grp-chat" role="dialog" aria-label="Groupe ${esc(g.name)}"><header class="wa-ch"><button class="wa-ib" data-gx="back" aria-label="Retour">${I.back}</button><span class="grp-ic big">👥</span><div class="wa-who"><b>${esc(g.name)}</b><small>${n} membre${n>1?'s':''} · ils ne se voient pas entre eux</small></div><button class="wa-ib" data-gx="add" aria-label="Ajouter des membres">＋</button><button class="wa-ib" data-gx="more" aria-label="Plus d'options">⋮</button></header>
+   <div class="wa-msgs" id="grpM">${(g.log||[]).slice().reverse().map(m=>`<div class="wr out f l"><div class="wb out admin"><em>📣 ${esc(g.name)}</em>${medHtml(m.text)}<span class="t">${linkify(esc(imgStrip(m.text)))}</span><small>${new Date(m.at).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} · envoyé à ${m.n}</small></div></div>`).join('')||`<div class="wa-empty">Aucun message envoyé à ce groupe.<br>Écris en bas : chaque membre le recevra dans sa discussion.</div>`}
+   <p class="grp-hint">Les réponses des clients arrivent dans <b>leur discussion privée</b> avec toi.</p></div>
+   <form class="wa-in" id="grpF"><input id="grpT" maxlength="1200" placeholder="Message au groupe…" autocomplete="off"><button id="grpS" aria-label="Envoyer au groupe">${I.send}</button></form></div>`;
+  const box=$('#grpM');if(box)box.scrollTop=box.scrollHeight;
+  $('.grp-chat').onclick=async e=>{const b=e.target.closest('[data-gx]');if(!b)return;const k=b.dataset.gx;
+    if(k==='back')return grpSheet();if(k==='add')return grpMembers(gid);
+    if(k==='more'){const c=prompt(`Tape RENOMMER pour changer le nom, ou SUPPRIMER pour supprimer le groupe « ${g.name} » (les discussions des clients restent).`,'');const v=String(c||'').trim().toUpperCase();
+      if(v==='SUPPRIMER'){try{await cfgPatch(d=>{d.lists=(d.lists||[]).filter(x=>x.id!==gid)});toast('Groupe supprimé');grpSheet()}catch(_){toast('Impossible pour le moment')}}
+      else if(v==='RENOMMER'){const nn=(prompt('Nouveau nom du groupe',g.name)||'').trim().slice(0,40);if(nn){try{await cfgPatch(d=>{(d.lists||[]).forEach(x=>{if(x.id===gid)x.name=nn})});grpOpen(gid)}catch(_){toast('Impossible pour le moment')}}}}};
+  $('#grpF').onsubmit=async e=>{e.preventDefault();const txt=$('#grpT').value.trim();if(!txt)return;const ids=(g.members||[]).filter(id=>(S.conc.chats||[]).some(x=>x.id===id&&!x.blocked));
+    if(!ids.length){toast('Ajoute d\'abord des membres avec ＋');return}if(!confirm(`Envoyer ce message aux ${ids.length} membre${ids.length>1?'s':''} du groupe « ${g.name} » ?`))return;
+    const B=$('#grpS');B.disabled=true;let ok=0;
+    for(let i=0;i<ids.length;i+=4){await Promise.all(ids.slice(i,i+4).map(async cid=>{try{const X=(S.conc.chats||[]).find(y=>y.id===cid)||{};const nm=bcFirst(X.name);const msg=txt.replace(/(\s*)\{pr[ée]nom\}/gi,(m0,sp)=>nm?sp+nm:'');
+      const {data,error}=await S.be.sb.from('visit_chats').select('msgs').eq('id',cid).maybeSingle();if(error)throw error;const at=Date.now()+Math.floor(Math.random()*50);
+      const {error:e2}=await S.be.sb.from('visit_chats').update({msgs:[...((data&&data.msgs)||[]),{role:'admin',text:msg,at,grp:gid}].slice(-200),updated_at:new Date().toISOString()}).eq('id',cid);if(e2)throw e2;concPushVisitor(cid,msg);ok++}catch(_){}}))}
+    try{await cfgPatch(d=>{(d.lists||[]).forEach(x=>{if(x.id===gid)x.log=[{text:txt,at:Date.now(),n:ok},...(x.log||[])].slice(0,40)})})}catch(_){}
+    B.disabled=false;toast(`📣 Envoyé à ${ok} membre${ok>1?'s':''}`);grpOpen(gid)};
+  if(addNow)grpMembers(gid)}
+function grpMembers(gid){const g=grpAll().find(x=>x.id===gid);if(!g)return;const sel=new Set(g.members||[]);let q='',dgf='*';const L=$('#layer');
+  const list=()=>(S.conc.chats||[]).filter(x=>!x.blocked&&(dgf==='*'||(x.grp||'')===(dgf==='1'?'':dgf))&&(!q||[x.name,x.phone].join(' ').toLowerCase().includes(q)));
+  const rows=()=>list().map(x=>`<label class="grp-pick"><input type="checkbox" value="${esc(x.id)}" ${sel.has(x.id)?'checked':''}>${ibAv(x)}<div><b>${esc(x.name||x.phone||'Visiteur')}</b><small>${esc([x.phone,dgList().length?dgName(x.grp||''):''].filter(Boolean).join(' · '))}</small></div></label>`).join('')||'<div class="wa-empty">Aucune discussion</div>';
+  const m=document.createElement('div');m.className='sheet-bg grp-mbg';m.innerHTML=`<div class="sheet wa-sheet grp-sheet" role="dialog" aria-label="Membres du groupe"><span class="grab"></span><h2 style="font-size:19px">Membres de « ${esc(g.name)} »</h2>
+   <input class="grp-q" placeholder="Rechercher un nom ou un numéro" id="gmQ">${dgList().length?`<div class="wa-chips">${[['*','Toutes'],['1',dgName('')],...dgList().map(x=>[x.id,dgName(x.id)])].map(([k,l])=>`<button type="button" data-gmd="${k}" class="${k===dgf?'on':''}">${esc(l)}</button>`).join('')}</div>`:''}
+   <div class="grp-acts"><button type="button" data-gmall="1">Tout cocher</button><button type="button" data-gmnone="1">Tout décocher</button></div><div class="grp-plist" id="gmL">${rows()}</div>
+   <button type="button" class="btn btn-primary" id="gmOk" style="width:100%;margin-top:10px">Enregistrer (<span id="gmN">${sel.size}</span>)</button></div>`;
+  L.appendChild(m);const upd=()=>{$('#gmL').innerHTML=rows();$('#gmN').textContent=sel.size};
+  $('#gmQ').oninput=e=>{q=e.target.value.toLowerCase().trim();upd()};
+  m.onclick=async e=>{if(e.target===m){m.remove();return}const d=e.target.closest('[data-gmd]');if(d){dgf=d.dataset.gmd;m.querySelectorAll('[data-gmd]').forEach(z=>z.classList.toggle('on',z===d));return upd()}
+    if(e.target.closest('[data-gmall]')){list().forEach(x=>sel.add(x.id));return upd()}if(e.target.closest('[data-gmnone]')){list().forEach(x=>sel.delete(x.id));return upd()}
+    if(e.target.closest('#gmOk')){try{await cfgPatch(d=>{(d.lists||[]).forEach(x=>{if(x.id===gid)x.members=[...sel].slice(0,3000)})});toast('Membres enregistrés ✓');m.remove();grpOpen(gid)}catch(_){toast('Enregistrement impossible')}}};
+  m.onchange=e=>{const c=e.target.closest('input[type=checkbox]');if(!c)return;c.checked?sel.add(c.value):sel.delete(c.value);$('#gmN').textContent=sel.size}}
+function grpPick(ids){const G=grpAll();if(!G.length){if(confirm("Tu n'as pas encore de groupe. En créer un maintenant ?"))grpSheet();return}
+  const m=document.createElement('div');m.className='wa-menu-bg';m.innerHTML=`<div class="wa-menu"><b style="display:block;padding:10px 16px 4px;font-size:13px;opacity:.7">Ajouter à quel groupe ?</b>${G.map(g=>`<button data-gp="${esc(g.id)}">👥 ${esc(g.name)}</button>`).join('')}</div>`;
+  (document.querySelector('.wa-chat')||document.body).appendChild(m);
+  m.onclick=async e=>{const b=e.target.closest('[data-gp]');m.remove();if(!b)return;try{await cfgPatch(d=>{(d.lists||[]).forEach(x=>{if(x.id===b.dataset.gp)x.members=[...new Set([...(x.members||[]),...ids])]})});toast('Ajouté au groupe ✓')}catch(_){toast('Impossible pour le moment')}}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-grpsel]');if(!b||!S.owner||!S.conc.sel)return;e.preventDefault();grpPick([...S.conc.sel])});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-grps]');if(!b||!S.owner)return;e.preventDefault();grpSheet()});
 async function concPushVisitor(vid,text){try{if(!await accV2())return;const {data}=await S.be.sb.auth.getSession();const tok=data&&data.session&&data.session.access_token;if(!tok)return;await vsAcc({action:'notify',vid,text},tok)}catch(_){}}
 const vsHm=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 function vVisit(){vsInit();const p=me();
@@ -3781,25 +3841,33 @@ function vVisit(){vsInit();const p=me();
     if(nm){vVisit.auto=true;VS.name=nm;ls.set('vsName',nm);if(p.phone){VS.phone=p.phone;ls.set('vsContact',{n:nm,ph:p.phone})}
       vsVidFor(nm).then(vid=>{if(vid&&vid!==VS.vid){VS.vid=vid;VS.msgs=[];VS.last=0;VS.pending=[];ls.set('vsVid'+VSG,vid);ls.set('vsMsgs'+VSG,[]);ls.set('vsLast'+VSG,0)}
         return vsCall({action:'history',vid:VS.vid}).then(r=>{if(r&&Array.isArray(r.msgs)&&r.msgs.length){VS.msgs=r.msgs.map(m=>({role:m.role,text:m.text,at:m.at}));VS.last=Math.max(0,...r.msgs.filter(m=>m.role!=='user').map(m=>m.at||0));ls.set('vsMsgs'+VSG,VS.msgs.slice(-150));ls.set('vsLast'+VSG,VS.last)}})}).catch(()=>{}).finally(()=>{if(S.route.v==='visit')render()})}}
+  const thm=VS.cfg.theme==='butter'?' vs-butter':'';
+  if(vsWa()&&!vsWaOk()&&!(p&&p.firstName&&vVisit.auto))return `<section class="vs-gate vs-wa${thm}"><div class="vg-card">
+    <div class="vg-logo2">${esc(String(VS.cfg.name||'K').trim()[0]||'K')}</div><h1>${esc(VS.cfg.name||'Koris')}</h1><p class="vg-sub">Écrivez-nous ici : on vous répond tout de suite</p>
+    <form id="vsW" novalidate autocomplete="off"><label for="vsWp">Votre numéro WhatsApp</label><input id="vsWp" type="tel" inputmode="tel" maxlength="20" placeholder="Ex. : 0812345678" value="${esc((ls.get('vsWa'+VSG,null)||{}).ph||'')}" enterkeyhint="next">
+    <label for="vsWn">Votre nom</label><input id="vsWn" maxlength="30" placeholder="Ex. : Sarah" value="${esc(String(VS.name||'').replace(/\s*\d+$/,''))}" autocapitalize="words" enterkeyhint="go">
+    <span class="vg-err" id="vsWe"></span><button id="vsWb">Commencer la discussion</button></form>
+    <div class="vg-back"><b>Pour revenir plus tard</b> dans votre discussion, ouvrez ce même lien et tapez <b>le même numéro WhatsApp et le même nom</b>. Vous retrouverez tous vos messages.</div></div></section>`;
   if(!vsHasName(VS.name))return `<section class="vs-gate"><div class="vg-glow"></div><div class="vg-card">
-    <div class="vg-brand"><span class="vg-logo lg"><img src="/icon-192-boreal.png" alt="Koris"></span><div><b>${esc(VS.cfg.name||'Koris')}</b><small><i></i>En ligne · répond en quelques secondes</small></div></div>
+    <div class="vg-brand"><span class="vg-logo lg">${vsLogo()}</span><div><b>${esc(VS.cfg.name||'Koris')}</b><small><i></i>En ligne · répond en quelques secondes</small></div></div>
     <div class="vg-step"><span>Avant de commencer</span><em><b></b></em></div>
     <h1>Comment vous appelez-vous ?</h1><p>Écrivez simplement votre <b>nom</b>, puis commencez la discussion.</p>
     <form id="vsG" novalidate autocomplete="off"><label for="vsGn">Votre nom</label><input id="vsGn" maxlength="30" placeholder="Ex. : Sarah" value="${esc(String(VS.name||'').replace(/\s*\d+$/,''))}" autocapitalize="words" autocomplete="given-name" enterkeyhint="go">
     <span class="vg-err" id="vsGe"></span>
     <button id="vsGb" ${vsOnlyName(String(VS.name||'').replace(/\s*\d+$/,''))?'':'disabled'}>Accéder à la messagerie</button></form>
     <small class="vg-foot">🔒 Pas besoin de compte · votre nom reste entre vous et l'équipe</small></div></section>`;
-  return `<section class="vs"><header class="vs-hd"><button class="icon-btn" data-go="${p?(isActive(p)?'feed':'pay'):'onboard'}" aria-label="Retour">${I.back}</button><span class="vs-av lg" id="vsAv"><img src="/icon-192-boreal.png" alt="Koris"></span><div class="mid"><b id="vsNm">${esc(VS.cfg.name)}</b><small>En ligne · répond en quelques secondes</small></div><span class="vs-tag">Assistant IA</span></header>
+  return `<section class="vs${thm}"><header class="vs-hd"><button class="icon-btn" data-go="${p?(isActive(p)?'feed':'pay'):'onboard'}" aria-label="Retour">${I.back}</button><span class="vs-av lg" id="vsAv">${vsLogo()}</span><div class="mid"><b id="vsNm">${esc(VS.cfg.name)}</b><small>En ligne · répond en quelques secondes</small></div><span class="vs-tag">Assistant IA</span></header>
   <div class="vs-m" id="vsM" aria-live="polite"></div><div class="vs-push" id="vsPush"></div><p class="vs-note">Vous discutez avec un assistant virtuel. L'équipe peut aussi vous répondre ici.</p>
-  <form class="vs-f" id="vsF"><label class="vs-ph" for="vsP" aria-label="Envoyer une photo" title="Envoyer une photo">${I.camera}</label><input type="file" id="vsP" accept="image/*" class="fpick"><textarea id="vsT" rows="1" maxlength="1200" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea><button id="vsB" aria-label="Enregistrer un vocal">${GKI.mic}</button><div class="vs-rec"><button type="button" class="vs-rx" data-vsrec="cancel" aria-label="Annuler le vocal">✕</button><span class="vs-dot"></span><b id="vsRecT">0:00</b><span class="vs-rl">Parlez… (1 min max)</span><button type="button" class="vs-rs" data-vsrec="send" aria-label="Envoyer le vocal">${I.send}</button></div></form></section>`}
+  <div class="vs-plus" id="vsPlus" hidden><b>Envoyer</b><div class="g"><label for="vsP"><i>${I.image}</i>Photo</label><label for="vsV"><i>▶</i>Vidéo</label><label for="vsC"><i>${I.camera}</i>Caméra</label><button type="button" data-vslink="1"><i>🔗</i>Lien</button></div><small>Les photos et vidéos partent en haute qualité · vidéo jusqu'à 3 minutes (50 Mo)</small></div>
+  <form class="vs-f" id="vsF"><button type="button" class="vs-ph" id="vsPlusB" aria-label="Envoyer une photo, une vidéo ou un lien">＋</button><input type="file" id="vsP" accept="image/*" class="fpick"><input type="file" id="vsV" accept="video/*" class="fpick"><input type="file" id="vsC" accept="image/*" capture="environment" class="fpick"><textarea id="vsT" rows="1" maxlength="1200" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea><button id="vsB" aria-label="Enregistrer un vocal">${GKI.mic}</button><div class="vs-rec"><button type="button" class="vs-rx" data-vsrec="cancel" aria-label="Annuler le vocal">✕</button><span class="vs-dot"></span><b id="vsRecT">0:00</b><span class="vs-rl">Parlez… (1 min max)</span><button type="button" class="vs-rs" data-vsrec="send" aria-label="Envoyer le vocal">${I.send}</button></div></form></section>`}
 function vsDraw(head){const M=$('#vsM');if(!M)return;setTimeout(vsPushDraw,0);if(head){const n=$('#vsNm'),a=$('#vsAv');if(n)n.textContent=VS.cfg.name;}
   const ct=ls.get('vsContact',null)||(VS.phone?{ph:VS.phone}:null);
   const sideV=m=>m.role==='user'?'me':'in';
-  M.innerHTML=`<span class="vs-day">Aujourd'hui</span><div class="vr in f l"><span class="vav"><img src="/icon-192-boreal.png" alt=""></span><div class="vb">${esc(VS.name?String(VS.cfg.welcome).replace(/^(Bonjour|Salut|Hello|Mbote)\b/i,'$1 '+String(VS.name).replace(/\s*\d{2}$/,'')):VS.cfg.welcome)}</div></div>`+
+  M.innerHTML=`<span class="vs-day">Aujourd'hui</span><div class="vr in f l"><span class="vav">${vsLogo()}</span><div class="vb">${esc(VS.name?String(VS.cfg.welcome).replace(/^(Bonjour|Salut|Hello|Mbote)\b/i,'$1 '+String(VS.name).replace(/\s*\d{2}$/,'')):VS.cfg.welcome)}</div></div>`+
    (VS.msgs.length?'':`<div class="vs-sg">${['Comment ça marche ?','Quels sont vos prix ?',"Je veux m'inscrire"].map(s=>`<button type="button" data-vsq="${esc(s)}">${esc(s)}</button>`).join('')}</div>`)+
-   VS.msgs.map((m,i)=>{const g=grpPos(VS.msgs,i,sideV),sd=sideV(m);return `<div class="vr ${sd}${g.f?' f':''}${g.l?' l':''}">${sd==='in'?`<span class="vav">${g.l?'<img src="/icon-192-boreal.png" alt="">':''}</span>`:''}<div class="vb ${m.role==='user'?'me':m.role==='admin'?'adm':''}${m.img||m.up||PIMG_RE.test(m.text||'')||PVID_RE.test(m.text||'')?' ph':''}">${m.role==='admin'&&g.f?`<em>${esc(VS.cfg.name)} · équipe</em>`:''}${m.img?`<img class="vs-img" src="${esc(m.img)}" alt="Photo envoyée">`:''}${medHtml(m.text)}${m.up?`<span class="vs-up">${m.up===2?'Envoi du vocal…':'Envoi de la photo…'}</span>`:''}${(()=>{const a=(String(m.text||'').match(/\[aud:([\w\-\/.]+)\]/)||[])[1];return a&&VS.auds[a]?`<audio class="vs-aud" controls preload="metadata" src="${esc(VS.auds[a])}"></audio>`:''})()}${esc(imgStrip(m.text))}<small>${m.ed?'modifié · ':''}${vsHm(m.at)}</small></div></div>`}).join('')+
+   VS.msgs.map((m,i)=>{const g=grpPos(VS.msgs,i,sideV),sd=sideV(m);return `<div class="vr ${sd}${g.f?' f':''}${g.l?' l':''}">${sd==='in'?`<span class="vav">${g.l?vsLogo():''}</span>`:''}<div class="vb ${m.role==='user'?'me':m.role==='admin'?'adm':''}${m.img||m.up||PIMG_RE.test(m.text||'')||PVID_RE.test(m.text||'')?' ph':''}">${m.role==='admin'&&g.f?`<em>${esc(VS.cfg.name)} · équipe</em>`:''}${m.img?`<img class="vs-img" src="${esc(m.img)}" alt="Photo envoyée">`:''}${medHtml(m.text)}${m.up?`<span class="vs-up">${m.up===2?'Envoi du vocal…':m.up===3?'Envoi de la vidéo… '+(m.pct||0)+' %':'Envoi de la photo…'}</span>`:''}${(()=>{const a=(String(m.text||'').match(/\[aud:([\w\-\/.]+)\]/)||[])[1];return a&&VS.auds[a]?`<audio class="vs-aud" controls preload="metadata" src="${esc(VS.auds[a])}"></audio>`:''})()}${(()=>{const v=(String(m.text||'').match(VID_RE)||[])[1];return v&&VS.vids&&VS.vids[v]?`<video class="vs-vid" controls playsinline preload="metadata" src="${esc(VS.vids[v])}"></video>`:''})()}${linkify(esc(imgStrip(m.text)))}<small>${m.ed?'modifié · ':''}${vsHm(m.at)}</small></div></div>`}).join('')+
    (VS.msgs.filter(m=>m.role==='user').length>=2&&!ct?`<div class="vs-ct"><b>Ton numéro WhatsApp, pour qu'on te recontacte (facultatif)</b><div class="r"><input id="vsCp" type="tel" placeholder="Ex. 0812345678" maxlength="20" inputmode="tel"></div><div class="r" style="justify-content:flex-end"><button type="button" class="mini" data-vsct="skip">Plus tard</button><button type="button" class="mini solid" data-vsct="send">Envoyer</button></div></div>`:'')+
-   (VS.busy||(VS.waitUntil&&Date.now()<VS.waitUntil)?'<div class="vr in f l"><span class="vav"><img src="/icon-192-boreal.png" alt=""></span><div class="vb vs-typ"><i></i><i></i><i></i></div></div>':'');
+   (VS.busy||(VS.waitUntil&&Date.now()<VS.waitUntil)?`<div class="vr in f l"><span class="vav">${vsLogo()}</span><div class="vb vs-typ"><i></i><i></i><i></i></div></div>`:'');
   requestAnimationFrame(()=>{M.scrollTop=M.scrollHeight})}
 function vsGate(){const F=$('#vsG'),N=$('#vsGn'),B=$('#vsGb'),E=$('#vsGe');
   const msg=()=>{const v=N.value.trim();if(!v)return 'Écrivez votre nom (ex. : Sarah).';if(vsOnlyName(v))return '';if(v.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g,'').length<2)return 'Écrivez votre vrai nom (au moins 2 lettres).';if(v.length>30)return 'Nom trop long (30 lettres au maximum).';return 'Seulement des lettres : pas de chiffres ni de numéro.'};
@@ -3809,18 +3877,20 @@ function vsGate(){const F=$('#vsG'),N=$('#vsGn'),B=$('#vsGb'),E=$('#vsGe');
     VS.name=nm;ls.set('vsName',nm);
     try{const r=await vsCall({action:'history',vid:VS.vid});if(r&&Array.isArray(r.msgs)&&r.msgs.length){VS.msgs=r.msgs.map(m=>({role:m.role,text:m.text,at:m.at}));VS.last=Math.max(0,...r.msgs.filter(m=>m.role!=='user').map(m=>m.at||0));ls.set('vsMsgs'+VSG,VS.msgs.slice(-150));ls.set('vsLast'+VSG,VS.last)}}catch(_){}
     render()}}
-function vsBind(){vsDraw(true);const T=$('#vsT'),B=$('#vsB'),F=$('#vsF');if(!T)return;
+function vsBind(){if($('#vsW')){vsWaGate();return}vsDraw(true);const T=$('#vsT'),B=$('#vsB'),F=$('#vsF');if(!T)return;
   const fit=()=>{T.style.height='auto';T.style.height=Math.min(150,T.scrollHeight)+'px';T.scrollTop=T.scrollHeight;vsBtn()};T.oninput=fit;
   T.onfocus=()=>{[80,300,600].forEach(t=>setTimeout(()=>{const M=$('#vsM');if(M)M.scrollTop=M.scrollHeight;T.scrollIntoView({block:'nearest'})},t))};
   T.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&window.innerWidth>700){e.preventDefault();vsSend(T.value)}};F.onsubmit=e=>{e.preventDefault();T.value.trim()?vsSend(T.value):vsRecStart()};
-  const P=$('#vsP');if(P)P.onchange=()=>{const f=P.files&&P.files[0];P.value='';if(f)vsPhoto(f)};
+  ['vsP','vsC'].forEach(k=>{const P=$('#'+k);if(P)P.onchange=()=>{const f=P.files&&P.files[0];P.value='';$('#vsPlus').hidden=true;if(f)(/^video\//.test(f.type||'')?vsVideo(f):vsPhoto(f))}});
+  {const V=$('#vsV');if(V)V.onchange=()=>{const f=V.files&&V.files[0];V.value='';$('#vsPlus').hidden=true;if(f)vsVideo(f)}}
+  {const pb=$('#vsPlusB'),pl=$('#vsPlus');if(pb&&pl){pb.onclick=()=>{pl.hidden=!pl.hidden};pl.onclick=e=>{if(e.target.closest('[data-vslink]')){pl.hidden=true;T.value=(T.value?T.value+' ':'')+'https://';T.focus();fit()}}}}
   clearInterval(VS.iv);VS.tick=0;VS.iv=setInterval(()=>{VS.tick++;if((VS.waitUntil&&Date.now()<VS.waitUntil)||VS.tick%2===0)vsPoll()},3000)}
 async function vsSend(text,extra,img){text=String(text||'').trim();if(!text)return;VS.msgs.push({role:'user',text,at:Date.now(),...(img?{img}:{})});ls.set('vsMsgs'+VSG,VS.msgs.slice(-150));
   const T=$('#vsT');if(T){T.value='';T.style.height='auto'}vsBtn();
   if(VS.busy){(VS.pending=VS.pending||[]).push(text);vsDraw();return}vsPost(text,extra)}
 /* Plusieurs messages envoyés pendant que l'IA écrit : elle y répond ensemble, en une seule réponse */
 async function vsPost(text,extra){VS.busy=true;vsDraw();
-  try{const r=await vsCall({action:'send',vid:VS.vid,text,src:VISIT_LINK.src||(me()?'membre':'direct'),name:VS.name||undefined,...(VS.phone||(ls.get('vsContact',{})||{}).ph?{phone:VS.phone||ls.get('vsContact',{}).ph}:{}),...(extra||{})},15000);if(r.reply){VS.msgs.push({role:'ai',text:r.reply,at:r.at||Date.now()});VS.last=Math.max(VS.last,r.at||0)}
+  try{const r=await vsCall({action:'send',vid:VS.vid,text,src:VISIT_LINK.src||(me()?'membre':'direct'),name:VS.name||undefined,...(VS.phone||(ls.get('vsContact',{})||{}).ph?{phone:VS.phone||ls.get('vsContact',{}).ph}:{}),...(extra||{})},25000);if(r.blocked){VS.msgs.push({role:'ai',text:"Ce numéro ne peut plus écrire ici.",at:Date.now(),local:1})}if(r.reply){VS.msgs.push({role:'ai',text:r.reply,at:r.at||Date.now()});VS.last=Math.max(VS.last,r.at||0)}
     (r.more||[]).forEach(m=>{if(m&&m.text&&!VS.msgs.some(x=>x.at===m.at&&x.text===m.text)){VS.msgs.push({role:'ai',text:m.text,at:m.at});VS.last=Math.max(VS.last,m.at||0)}})}
   catch(_e){if(_e&&_e.name==='AbortError'){VS.waitUntil=Date.now()+120000}else{const L=VS.local||{},m=faqMatch(text,L.faq||[]),wa=String(L.wa||'').replace(/\D/g,'');
     VS.msgs.push({role:'ai',text:m?m.a:navigator.onLine===false?"Oups, le message n'est pas passé. Vérifiez votre connexion et réessayez.":`Merci pour votre message ! Je n'ai pas encore la réponse à cette question.${wa?' Écrivez directement à l\'équipe sur WhatsApp : +'+wa:' L\'équipe vous répondra bientôt.'}`,at:Date.now(),local:1})}}
@@ -3828,11 +3898,15 @@ async function vsPost(text,extra){VS.busy=true;vsDraw();
   if(VS.pending&&VS.pending.length){const t=VS.pending.join('\n');VS.pending=[];vsPost(t)}}
 function grpPos(L,i,side){const m=L[i],p=L[i-1],n=L[i+1];const same=(a,b)=>!!(a&&b&&side(a)===side(b)&&a.role===b.role&&Math.abs((b.at||0)-(a.at||0))<180000);return {f:!same(p,m),l:!same(m,n)}}
 const IMG_RE=/\n?\[img:([\w\-\/.]+)\]/,AUD_RE=/\n?\[aud:([\w\-\/.]+)\]/,PIMG_RE=/\n?\[pimg:([\w\-\/.]+)\]/,PVID_RE=/\n?\[pvid:([\w\-\/.]+)\]/;
-const imgStrip=t=>String(t||'').replace(IMG_RE,'').replace(AUD_RE,'').replace(PIMG_RE,'').replace(PVID_RE,'');
+const VID_RE=/\n?\[vid:([\w\-\/.]+)\]/,PAUD_RE=/\n?\[paud:([\w\-\/.]+)\]/;
+const imgStrip=t=>String(t||'').replace(IMG_RE,'').replace(AUD_RE,'').replace(PIMG_RE,'').replace(PVID_RE,'').replace(VID_RE,'').replace(PAUD_RE,'');
+/* liens cliquables (après échappement du texte) */
+const linkify=h=>String(h||'').replace(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<]+[^\s<.,;:!?)'"])/gi,(m,p,u)=>`${p}<a class="lk" href="${/^www\./i.test(u)?'https://'+u:u}" target="_blank" rel="noopener nofollow">${u}</a>`);
 const pubMedia=p=>SB_URL+'/storage/v1/object/public/media/'+String(p).split('/').map(encodeURIComponent).join('/');
 /* photo / vidéo de bienvenue (envoyée par l'équipe) dans une bulle */
 const medHtml=t=>{const s=String(t||''),pi=(s.match(PIMG_RE)||[])[1],pv=(s.match(PVID_RE)||[])[1];
-  return (pi?`<a href="${esc(pubMedia(pi))}" target="_blank" rel="noopener"><img class="vs-img" src="${esc(pubMedia(pi))}" alt="Photo" loading="lazy"></a>`:'')+(pv?`<video class="vs-vid" src="${esc(pubMedia(pv))}" controls playsinline preload="metadata"></video>`:'')};
+  const pa=(s.match(PAUD_RE)||[])[1];
+  return (pi?`<a href="${esc(pubMedia(pi))}" target="_blank" rel="noopener"><img class="vs-img" src="${esc(pubMedia(pi))}" alt="Photo" loading="lazy"></a>`:'')+(pv?`<video class="vs-vid" src="${esc(pubMedia(pv))}" controls playsinline preload="metadata"></video>`:'')+(pa?`<audio class="vs-aud" controls preload="metadata" src="${esc(pubMedia(pa))}"></audio>`:'')};
 function vsBtn(){const T=$('#vsT'),B=$('#vsB');if(!T||!B)return;const t=!!T.value.trim();B.innerHTML=t?I.send:GKI.mic;B.setAttribute('aria-label',t?'Envoyer':'Enregistrer un vocal');B.classList.toggle('mic',!t)}
 /* Messages vocaux : enregistrement → WAV 16 kHz mono (lisible partout et compris par l'IA) */
 let REC=null;
@@ -3866,11 +3940,34 @@ async function vsVoice(raw,dur){const sb=sbClient&&sbClient();if(!sb){toast("Env
 async function vsPhoto(f){if(!/^image\//.test(f.type||'')){toast('Choisis une photo (capture d\'écran ou image).');return}
   const sb=sbClient&&sbClient();if(!sb){toast("Envoi de photo impossible pour l'instant.");return}
   const ph={role:'user',text:'',at:Date.now(),up:1};VS.msgs.push(ph);vsDraw();
-  try{const big=await compress(f,1600,900000),thumb=await compress(f,420,60000);
+  try{const big=await compress(f,2560,3800000),thumb=await compress(f,420,60000);
     const blob=await (await fetch(big)).blob();const path=`${VS.vid}/${Date.now()}.jpg`;
     const {error}=await sb.storage.from('visites').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
     VS.msgs.splice(VS.msgs.indexOf(ph),1);await vsSend(`📷 Photo envoyée\n[img:${path}]`,null,thumb)}
   catch(e){VS.msgs.splice(VS.msgs.indexOf(ph),1);vsDraw();toast("La photo n'est pas passée. Vérifie ta connexion et réessaie.")}}
+async function vsVideo(f){if(!/^video\//.test(f.type||'')){toast('Choisis une vidéo.');return}
+  if(f.size>50*1024*1024){toast('Vidéo trop lourde (50 Mo max). Envoie une vidéo plus courte (3 minutes max).');return}
+  const dur=await new Promise(r=>{try{const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>{r(v.duration||0);URL.revokeObjectURL(v.src)};v.onerror=()=>r(0);v.src=URL.createObjectURL(f)}catch(_){r(0)}});
+  if(dur>185){toast('Vidéo trop longue : 3 minutes maximum.');return}
+  const sb=sbClient&&sbClient();if(!sb){toast("Envoi de vidéo impossible pour l'instant.");return}
+  const ph={role:'user',text:'',at:Date.now(),up:3,pct:0};VS.msgs.push(ph);vsDraw();
+  const ext=(f.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'mp4';
+  const path=`${VS.vid}/${Date.now()}.${ext}`;const tk=setInterval(()=>{ph.pct=Math.min(95,(ph.pct||0)+3);vsDraw()},1200);
+  try{const {error}=await sb.storage.from('visites').upload(path,f,{contentType:f.type||'video/mp4',upsert:false});if(error)throw error;
+    (VS.vids=VS.vids||{})[path]=URL.createObjectURL(f);clearInterval(tk);VS.msgs.splice(VS.msgs.indexOf(ph),1);
+    await vsSend(`🎬 Vidéo envoyée${dur?' ('+Math.round(dur)+' s)':''}\n[vid:${path}]`)}
+  catch(e){clearInterval(tk);VS.msgs.splice(VS.msgs.indexOf(ph),1);vsDraw();toast("La vidéo n'est pas passée. Vérifie ta connexion et réessaie.")}}
+function vsWaGate(){const F=$('#vsW');if(!F)return;const P=$('#vsWp'),N=$('#vsWn'),E=$('#vsWe'),B=$('#vsWb');
+  N.oninput=()=>{const c=N.value.replace(/[0-9+@#*_=<>{}\[\]\/\\|~^$%&()!?:;,"]/g,'');if(c!==N.value)N.value=c;E.textContent=''};P.oninput=()=>{E.textContent=''};
+  setTimeout(()=>{try{(P.value?N:P).focus()}catch(_){}},250);
+  F.onsubmit=async e=>{e.preventDefault();const d=vsDigits(P.value),nm=vsOnlyName(N.value);
+    if(d.length<9||d.length>15){E.textContent='Écrivez votre numéro WhatsApp (ex. : 0812345678).';P.focus();return}
+    if(!nm){E.textContent='Écrivez votre nom (seulement des lettres).';N.focus();return}
+    B.disabled=true;B.textContent='Ouverture…';
+    const vid=await vsVidFor('wa'+d+'|'+nm);if(vid&&vid!==VS.vid){VS.vid=vid;VS.msgs=[];VS.last=0;VS.pending=[];ls.set('vsVid'+VSG,vid)}
+    VS.name=nm;ls.set('vsName',nm);VS.phone='+'+d;ls.set('vsContact',{n:nm,ph:'+'+d});ls.set('vsWa'+VSG,{ph:P.value.trim(),d,n:nm});
+    try{const r=await vsCall({action:'history',vid:VS.vid});if(r&&Array.isArray(r.msgs)){VS.msgs=r.msgs.map(m=>({role:m.role,text:m.text,at:m.at,...(m.ed?{ed:m.ed}:{})}));VS.last=Math.max(0,...r.msgs.filter(m=>m.role!=='user').map(m=>m.at||0));ls.set('vsMsgs'+VSG,VS.msgs.slice(-150));ls.set('vsLast'+VSG,VS.last)}}catch(_){}
+    render()}}
 async function vsPoll(){if(S.route.v!=='visit'){clearInterval(VS.iv);vsRecStop(false);return}if(document.hidden||VS.busy)return;
   try{const r=await vsCall({action:'poll',vid:VS.vid,since:VS.last});let n=0;(r.msgs||[]).forEach(m=>{const o=VS.msgs.find(x=>x.at===m.at&&x.role===m.role);if(o){if(o.text!==m.text||(m.ed&&o.ed!==m.ed)){o.text=m.text;o.ed=m.ed;n++}}else if(!VS.msgs.some(x=>x.at===m.at&&x.text===m.text)){VS.msgs.push(m);n++}VS.last=Math.max(VS.last,m.at,m.ed||0)});if(n&&VS.waitUntil){VS.waitUntil=0}if(n||(VS.waitUntil&&Date.now()>VS.waitUntil&&!(VS.waitUntil=0))){ls.set('vsMsgs'+VSG,VS.msgs.slice(-150));ls.set('vsLast'+VSG,VS.last);vsDraw()}}catch(_){}}
 const FAQ_STOP=new Set('les des une est que qui quoi pour avec dans sur par pas vous nous ils elle elles mon ton son mes tes ses aux ces cet cette comment combien quel quelle quels quelles est-ce faire fait peut peux veux bonjour salut svp stp merci the and'.split(' '));
@@ -3886,7 +3983,7 @@ function faqMatch(q,faq){const qt=new Set(faqTok(q));if(!qt.size)return null;let
 /* ---------- côté administrateur (route « inbox ») ---------- */
 async function concLoad(){if(!S.owner)return;if(!S.be?.sb){S.conc.cfg={};S.conc.chats=[];S.conc.err='demo';return}
   try{const {data,error}=await S.be.sb.from('settings').select('data').eq('id','concierge').maybeSingle();if(error)throw error;if(!(S.conc.cfg&&S.route.v==='inbox'&&S.conc.tab==='faq'&&$('#fConc')))S.conc.cfg=data?.data||{};S.conc.err=''}catch(_){S.conc.cfg={};S.conc.err='cfg'}
-  try{const {data,error}=await S.be.sb.from('visit_chats').select('id,name,phone,src,grp,msgs,ai,unread,updated_at').order('updated_at',{ascending:false}).limit(1000);if(error)throw error;S.conc.chats=data||[];S.conc.chatErr=''}catch(_){S.conc.chats=[];S.conc.chatErr='setup'}
+  try{const {data,error}=await S.be.sb.from('visit_chats').select('id,name,phone,src,grp,msgs,ai,unread,updated_at,blocked').order('updated_at',{ascending:false}).limit(1000);if(error)throw error;S.conc.chats=data||[];S.conc.chatErr=''}catch(_){S.conc.chats=[];S.conc.chatErr='setup'}
   try{const {data}=await S.be.sb.from('settings').select('data').eq('id','inbox').maybeSingle();const d=data?.data||{};S.conc.meta={fav:Array.isArray(d.fav)?d.fav:[],arch:Array.isArray(d.arch)?d.arch:[]}}catch(_){}
   if(S.conc.faq===null){if(!dgObj(S.conc.g||''))S.conc.g='';const o=dgObj(S.conc.g||'')||{};S.conc.faq=Array.isArray(o.faq)?o.faq.map(x=>({q:x.q||'',a:x.a||''})):[];S.conc.wm=null}
   if(!S.conc.wm)S.conc.wm=Array.isArray((dgObj(S.conc.g||'')||{}).wmedia)?dgObj(S.conc.g||'').wmedia.filter(x=>x&&x.path).map(x=>({type:x.type==='vid'?'vid':'img',path:x.path})):[]}
@@ -3916,7 +4013,7 @@ function ibRows(){const C=S.conc,q=(C.q||'').toLowerCase().trim(),f=C.flt||'all'
   if(!L.length)return `<div class="wa-empty">${f==='arch'?'Aucune discussion archivée':f==='fav'?'Aucun favori. Ouvre une discussion puis touche ⭐.':f==='unread'?'Tout est lu ✓':q?'Aucun résultat':'Aucune discussion pour l\'instant. Partage ton lien 🔗 pour recevoir des messages.'}</div>`;
   S.conc.visible=L.map(x=>x.id);
   return L.map(x=>{const un=ibUnread(x),last=concLast(x),ck=S.conc.sel&&S.conc.sel.has(x.id);return `<button type="button" class="wa-row${ck?' ck':''}" data-conc="${esc(x.id)}">${S.conc.sel?`<span class="wa-ck">${ck?'✓':''}</span>`:''}${ibAv(x)}
-    <span class="wa-mid"><b>${esc(x.name||x.phone||'Visiteur')}${ibIs('fav',x.id)?' <em class="st">★</em>':''}${dgList().length?`<i class="dg-tag">${esc(dgName(x.grp||''))}</i>`:''}</b><small>${ibPrev(x)}</small></span>
+    <span class="wa-mid"><b>${esc(x.name||x.phone||'Visiteur')}${ibIs('fav',x.id)?' <em class="st">★</em>':''}${dgList().length?`<i class="dg-tag">${esc(dgName(x.grp||''))}</i>`:''}${x.blocked?'<i class="dg-tag blk">⛔ Bloqué</i>':''}</b><small>${ibPrev(x)}</small></span>
     <span class="wa-end"><span class="tm${un?' g':''}">${ibTime(last.at||Date.parse(x.updated_at))}</span>${un?`<span class="bd">${un}</span>`:`<span class="md">${x.ai===false?'👤':'🤖'}</span>`}</span></button>`}).join('')}
 function vInbox(){if(S.route.pane==='faq'){if(S.conc.tab!=='faq')S.conc.tab='faq'}else if(S.conc.tab==='faq'){if($('#fConc'))dgCollect();S.conc.tab='conv'}if(S.conc.cfg===null)setTimeout(concRefresh,0);clearInterval(S.conc.iv);S.conc.iv=setInterval(()=>{if(S.route.v!=='inbox'){clearInterval(S.conc.iv);return}if(!document.hidden)concLoad().then(ibLive)},15000);
   const C=S.conc;
@@ -3925,7 +4022,7 @@ function vInbox(){if(S.route.pane==='faq'){if(S.conc.tab!=='faq')S.conc.tab='faq
   const SEL=C.sel;
   return `<section class="wa${SEL?' selm':''}">${SEL?`<div class="wa-top wa-selbar"><button class="wa-ib" data-ibsel="off" aria-label="Annuler la sélection">✕</button><b>${SEL.size} sélectionnée${SEL.size>1?'s':''}</b>
     <div class="wa-acts"><button class="wa-ib" data-ibsel="all" aria-label="Tout sélectionner" title="Tout sélectionner">☑</button></div></div>`:`<div class="wa-top"><button class="wa-ib" data-go="feed" aria-label="Retour">${I.back}</button><b class="wa-tt">${f==='arch'?'Archivées':'Discussions'}</b>
-    <div class="wa-acts"><button class="wa-ib" data-ibsel="on" aria-label="Sélectionner plusieurs discussions" title="Sélectionner">☑</button><button class="wa-ib" data-iblink="1" aria-label="Mon lien">🔗</button><button class="wa-ib" data-ibtab="faq" aria-label="Nourrir l'IA">🧠</button><button class="wa-ib" data-concref="1" aria-label="Actualiser">↻</button></div></div>`}
+    <div class="wa-acts"><button class="wa-ib" data-ibsel="on" aria-label="Sélectionner plusieurs discussions" title="Sélectionner">☑</button><button class="wa-ib" data-iblink="1" aria-label="Mon lien">🔗</button><button class="wa-ib" data-grps="1" aria-label="Groupes">👥</button><button class="wa-ib" data-ibtab="faq" aria-label="Nourrir l'IA">🧠</button><button class="wa-ib" data-concref="1" aria-label="Actualiser">↻</button></div></div>`}
    <h1 class="wa-h">${f==='arch'?'Archivées':'Discussions'}</h1>
    ${f==='arch'?'':(()=>{const on=(C.cfg||{}).on!==false;return `<div class="wa-gmode"><div class="sw2" role="radiogroup" aria-label="Qui répond aux messages ?"><button type="button" class="${on?'on':''}" data-gmode="ai" role="radio" aria-checked="${on}">🤖 L'IA répond</button><button type="button" class="${on?'':'on me'}" data-gmode="me" role="radio" aria-checked="${!on}">🙋 Je réponds</button></div><small>${on?'L\'agent IA répond tout de suite à chaque personne qui écrit, dans toutes les conversations.':'L\'IA est coupée : personne ne reçoit de réponse automatique, c\'est toi qui réponds à chaque message.'}</small></div>`})()}
    ${f==='arch'?`<button class="wa-back" data-ibf="all">${I.back} Retour aux discussions</button>`:`<label class="wa-q">${I.search}<input id="ibQ" placeholder="Rechercher" value="${esc(C.q||'')}" autocomplete="off"></label>
@@ -3935,7 +4032,7 @@ function vInbox(){if(S.route.pane==='faq'){if(S.conc.tab!=='faq')S.conc.tab='faq
    <button type="button" class="wa-arch" data-ibf="arch"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg></span><b>Archivées</b><span class="n">${unArch?unArch:nArch||''}</span></button>`}
    ${C.chatErr?`<div class="warn" style="margin:10px 0">Pour recevoir les conversations, exécute « koris-messagerie.sql » dans Supabase.</div>`:''}
    <div id="ibList" class="wa-list">${C.chats===null?'<div class="loading" style="min-height:30vh"><div class="spin"></div></div>':ibRows()}</div>
-   ${SEL?`<div class="wa-selact"><button type="button" data-bc="sel" ${SEL.size?'':'disabled'}>📣 Écrire</button><button type="button" data-ibsel="arch" ${SEL.size?'':'disabled'}>🗄️ ${f==='arch'?'Désarchiver':'Archiver'}</button><button type="button" class="del" data-ibsel="del" ${SEL.size?'':'disabled'}>🗑️ Supprimer${SEL.size?' ('+SEL.size+')':''}</button></div>`:''}</section>`}
+   ${SEL?`<div class="wa-selact"><button type="button" data-bc="sel" ${SEL.size?'':'disabled'}>📣 Écrire</button><button type="button" data-grpsel="1" ${SEL.size?'':'disabled'}>👥 Groupe</button><button type="button" data-ibsel="arch" ${SEL.size?'':'disabled'}>🗄️ ${f==='arch'?'Désarchiver':'Archiver'}</button><button type="button" class="del" data-ibsel="del" ${SEL.size?'':'disabled'}>🗑️ Supprimer${SEL.size?' ('+SEL.size+')':''}</button></div>`:''}</section>`}
 async function ibSel(k){const C=S.conc;
   if(k==='on'){C.sel=new Set();return render()}
   if(k==='off'){C.sel=null;return render()}
@@ -3973,6 +4070,8 @@ function inboxBody(){const C=S.conc;
    ${dgLinkBox(G)}
    <div style="display:flex;gap:10px;align-items:flex-end"><label class="field" style="flex:1;margin:0"><span>Nom de cette discussion <i style="font-style:normal;opacity:.7">(pour toi)</i></span><input id="ccTitle" maxlength="40" value="${esc(G?(c.title||dgName(G)):(c.title||''))}" placeholder="${G?'Ex. Produit B, Crème, Formation…':'Discussion 1'}"></label>${G?`<button type="button" class="btn btn-ghost dg-del" data-dgdel="${G}" style="flex:none;height:48px;padding:0 14px" aria-label="Supprimer cette discussion">${I.trash}</button>`:''}</div>
    <label class="field"><span>Nom affiché dans l'entête <i style="font-style:normal;opacity:.7">(ce que voit le client en haut)</i></span><input id="ccHead" maxlength="40" value="${esc(G?(c.name||''):(c.name||'Koris'))}" placeholder="${G?esc((S.conc.cfg||{}).name||'Koris'):'Koris'}"></label>
+   ${G?`<label class="sw" style="padding:0"><span class="ic">📱</span><div><b>Connexion par numéro WhatsApp + nom</b><small>Le client tape son numéro WhatsApp et son nom pour écrire, et les mêmes pour revenir</small></div><input type="checkbox" id="ccGate" ${c.gate==='wa'?'checked':''}></label>
+   <label class="field" style="margin:4px 0 0"><span>Style de la page client</span><select id="ccTheme"><option value="" ${c.theme!=='butter'?'selected':''}>Koris (vert)</option><option value="butter" ${c.theme==='butter'?'selected':''}>Crème &amp; chocolat (Madame K)</option></select></label>`:''}
    <label class="sw" style="padding:0"><span class="ic">🤖</span><div><b>Réponses automatiques par l'IA</b><small>Désactive-les pour répondre toi-même à tous les messages${G?' de cette discussion':''}</small></div><input type="checkbox" id="ccOn" ${c.on!==false?'checked':''}></label>
    ${G?'':`<label class="field"><span>WhatsApp de l'équipe</span><input id="ccWa" type="tel" maxlength="20" value="${esc(c.wa||'')}" placeholder="243812345678"></label>`}
    <label class="field"><span>Message d'accueil</span><input id="ccWel" maxlength="200" value="${esc(c.welcome||'Bonjour 👋 Comment puis-je vous aider ?')}"></label>
@@ -4012,7 +4111,7 @@ function dgLoad(){const o=dgObj(S.conc.g||'')||{};S.conc.faq=Array.isArray(o.faq
 function dgCollect(){if(!$('#fConc'))return;faqSync();const g=S.conc.g||'',o=dgObj(g);if(!o)return;const v=id=>{const e=$('#'+id);return e?e.value:''};
   o.on=$('#ccOn').checked;o.welcome=v('ccWel').trim().slice(0,200);o.info=v('ccInfo').trim().slice(0,8000);o.instr=v('ccInstr').trim().slice(0,6000);o.wcap=v('ccWcap').trim().slice(0,300);
   o.faq=S.conc.faq.map(x=>({q:x.q,a:x.a}));o.wmedia=(S.conc.wm||[]).slice(0,4);
-  if(g){o.title=v('ccTitle').trim().slice(0,40)||dgName(g);o.name=v('ccHead').trim().slice(0,40)}else{o.title=v('ccTitle').trim().slice(0,40);o.name=v('ccHead').trim().slice(0,40)||'Koris';o.wa=v('ccWa').replace(/\D/g,'').slice(0,15)}}
+  if(g){o.title=v('ccTitle').trim().slice(0,40)||dgName(g);o.name=v('ccHead').trim().slice(0,40);const gt=$('#ccGate');if(gt)o.gate=gt.checked?'wa':'';const th=$('#ccTheme');if(th)o.theme=th.value==='butter'?'butter':''}else{o.title=v('ccTitle').trim().slice(0,40);o.name=v('ccHead').trim().slice(0,40)||'Koris';o.wa=v('ccWa').replace(/\D/g,'').slice(0,15)}}
 function dgSwitch(g){dgCollect();S.conc.g=g;dgLoad();const b=$('#ibBody');if(b){b.innerHTML=inboxBody();window.scrollTo(0,0)}}
 function dgNew(){dgCollect();const c=S.conc.cfg||(S.conc.cfg={});if(!Array.isArray(c.groups))c.groups=[];if(c.groups.length>=20){toast('20 discussions au maximum');return}
   let n=2;while(c.groups.some(x=>x.id==='d'+n))n++;c.groups.push({id:'d'+n,title:'Discussion '+n,on:true,welcome:'Bonjour 👋 Comment puis-je vous aider ?',instr:'',info:'',faq:[],wmedia:[],wcap:''});
@@ -4031,10 +4130,11 @@ function inboxBind(){}
 async function concSave(quiet){const er=$('#ccErr'),b=$('#ccSave');dgCollect();const c=S.conc.cfg||{};
   const clean=o=>{const faq=(Array.isArray(o.faq)?o.faq:[]).map(x=>({q:String(x.q||'').trim().slice(0,300),a:String(x.a||'').trim().slice(0,1200)})).filter(x=>x.q&&x.a).slice(0,120);
     return {on:o.on!==false,welcome:String(o.welcome||'').trim().slice(0,200),info:String(o.info||'').trim().slice(0,8000),instr:String(o.instr||'').trim().slice(0,6000),faq,wmedia:(Array.isArray(o.wmedia)?o.wmedia:[]).slice(0,4),wcap:String(o.wcap||'').trim().slice(0,300)}};
-  const data={...clean(c),title:String(c.title||'').trim().slice(0,40),name:String(c.name||'Koris').trim().slice(0,40)||'Koris',wa:String(c.wa||'').replace(/\D/g,'').slice(0,15),
-    groups:dgList().filter(x=>x&&/^d\d{1,3}$/.test(x.id)).slice(0,20).map(x=>({id:x.id,title:String(x.title||'').trim().slice(0,40)||'Discussion '+x.id.slice(1),name:String(x.name||'').trim().slice(0,40),...clean(x)}))};
+  const data={lists:Array.isArray(c.lists)?c.lists:[],blocked:Array.isArray(c.blocked)?c.blocked:[],...clean(c),title:String(c.title||'').trim().slice(0,40),name:String(c.name||'Koris').trim().slice(0,40)||'Koris',wa:String(c.wa||'').replace(/\D/g,'').slice(0,15),
+    groups:dgList().filter(x=>x&&/^d\d{1,3}$/.test(x.id)).slice(0,20).map(x=>({id:x.id,title:String(x.title||'').trim().slice(0,40)||'Discussion '+x.id.slice(1),name:String(x.name||'').trim().slice(0,40),gate:x.gate==='wa'?'wa':'',theme:x.theme==='butter'?'butter':'',...clean(x)}))};
   if(b)b.disabled=true;if(er)er.textContent='';
-  try{const {error}=await S.be.sb.from('settings').upsert({id:'concierge',data});if(error)throw error;S.conc.cfg=data;if(!dgObj(S.conc.g||''))S.conc.g='';dgLoad();const n=S.conc.faq.length;
+  try{try{const {data:cur}=await S.be.sb.from('settings').select('data').eq('id','concierge').maybeSingle();if(cur&&cur.data){data.lists=Array.isArray(cur.data.lists)?cur.data.lists:data.lists;data.blocked=Array.isArray(cur.data.blocked)?cur.data.blocked:data.blocked}}catch(_){}
+    const {error}=await S.be.sb.from('settings').upsert({id:'concierge',data});if(error)throw error;S.conc.cfg=data;if(!dgObj(S.conc.g||''))S.conc.g='';dgLoad();const n=S.conc.faq.length;
     toast(quiet?'Discussion supprimée ✓':`Enregistré ✓ · ${dgName(S.conc.g||'')} · ${n} question${n>1?'s':''}-réponse${n>1?'s':''}`);const B=$('#ibBody');if(B)B.innerHTML=inboxBody()}
   catch(_){if(er)er.textContent="L'enregistrement a échoué. Vérifie ta connexion et réessaie.";else toast("L'enregistrement a échoué. Réessaie.")}if(b)b.disabled=false}
 document.addEventListener('submit',e=>{if(e.target&&e.target.id==='fConc'){e.preventDefault();concSave()}else if(e.target&&e.target.id==='vsF'){e.preventDefault()}},true);
@@ -4043,21 +4143,42 @@ function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return
   const fresh=()=>(S.conc.chats||[]).find(y=>y.id===id)||x;
   const draw=(force)=>{const box=$('#ccMsgs');if(!box)return;const X=fresh();const sg=(X.msgs||[]).map(m=>m.at+':'+String(m.text||'').length+':'+(m.ed||0)).join(',');if(!force&&draw.done&&sg===draw.sg)return;draw.sg=sg;const near=box.scrollHeight-box.scrollTop-box.clientHeight<120;let lastDay='';
     box.innerHTML=(X.msgs||[]).map((m,i)=>{const d=new Date(m.at),dk=d.toDateString();const sep=dk!==lastDay?`<span class="wa-day">${ibTime(m.at).includes(':')?"Aujourd'hui":ibTime(m.at)}</span>`:'';lastDay=dk;
-      const ip=(String(m.text||'').match(IMG_RE)||[])[1],ap=(String(m.text||'').match(AUD_RE)||[])[1],tx=imgStrip(m.text).replace(/^📷 Photo envoyée$|^🎤 Message vocal \(\d+ s\)$/,'');
+      const ip=(String(m.text||'').match(IMG_RE)||[])[1],ap=(String(m.text||'').match(AUD_RE)||[])[1],vp=(String(m.text||'').match(VID_RE)||[])[1],tx=imgStrip(m.text).replace(/^📷 Photo envoyée$|^🎤 Message vocal \(\d+ s\)$|^🎬 Vidéo envoyée( \(\d+ s\))?$|^📷 Photo$|^🎬 Vidéo$|^🎤 Vocal$/,'');
       const sideA=z=>z.role==='user'?'in':'out',g=grpPos(X.msgs,i,sideA),sd=sideA(m),f=g.f||!!sep;
-      return `${sep}<div class="wr ${sd}${f?' f':''}${g.l?' l':''}">${sd==='in'?`<span class="wav">${g.l?esc(((X.name||'').replace(/[^A-Za-zÀ-ÖØ-öø-ÿ ]/g,'').trim()[0]||'•').toUpperCase()):''}</span>`:''}<div class="wb ${sd} ${m.role}" data-mi="${i}">${f&&m.role==='ai'?'<em>🤖 IA</em>':f&&m.role==='admin'?'<em>Toi</em>':''}${ip?`<a class="cc-img" data-sp="${esc(ip)}" target="_blank" rel="noopener"><span>Chargement de la photo…</span></a>`:''}${ap?`<span class="cc-aud" data-sa="${esc(ap)}">Chargement du vocal…</span>`:''}${medHtml(m.text)}${tx?`<span class="t">${esc(tx)}</span>`:''}<small>${m.ed?'modifié · ':''}${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${sd==='out'?' <b class="tk">✓✓</b>':''}</small></div></div>`}).join('')||'<div class="wa-empty">Aucun message</div>';
+      return `${sep}<div class="wr ${sd}${f?' f':''}${g.l?' l':''}">${sd==='in'?`<span class="wav">${g.l?esc(((X.name||'').replace(/[^A-Za-zÀ-ÖØ-öø-ÿ ]/g,'').trim()[0]||'•').toUpperCase()):''}</span>`:''}<div class="wb ${sd} ${m.role}" data-mi="${i}">${f&&m.role==='ai'?'<em>🤖 IA</em>':f&&m.role==='admin'?'<em>Toi</em>':''}${ip?`<a class="cc-img" data-sp="${esc(ip)}" target="_blank" rel="noopener"><span>Chargement de la photo…</span></a>`:''}${ap?`<span class="cc-aud" data-sa="${esc(ap)}">Chargement du vocal…</span>`:''}${vp?`<span class="cc-vid" data-sv="${esc(vp)}">Chargement de la vidéo…</span>`:''}${medHtml(m.text)}${tx?`<span class="t">${linkify(esc(tx))}</span>`:''}<small>${m.ed?'modifié · ':''}${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${sd==='out'?' <b class="tk">✓✓</b>':''}</small></div></div>`}).join('')||'<div class="wa-empty">Aucun message</div>';
     if(near||!draw.done)box.scrollTop=box.scrollHeight;draw.done=1;
     box.querySelectorAll('[data-sp]').forEach(async a=>{try{const {data,error}=await S.be.sb.storage.from('visites').createSignedUrl(a.dataset.sp,3600);if(error)throw error;a.href=data.signedUrl;a.innerHTML=`<img src="${esc(data.signedUrl)}" alt="Photo du visiteur">`}catch(_){a.innerHTML='<span>Photo indisponible</span>'}});
+    box.querySelectorAll('[data-sv]').forEach(async a=>{try{const {data,error}=await S.be.sb.storage.from('visites').createSignedUrl(a.dataset.sv,3600);if(error)throw error;a.innerHTML=`<video controls playsinline preload="metadata" src="${esc(data.signedUrl)}"></video><a class="cc-dl" href="${esc(data.signedUrl)}" target="_blank" rel="noopener">⬇ Ouvrir en grand</a>`}catch(_){a.textContent='Vidéo indisponible'}});
     box.querySelectorAll('[data-sa]').forEach(async a=>{try{const {data,error}=await S.be.sb.storage.from('visites').createSignedUrl(a.dataset.sa,3600);if(error)throw error;a.innerHTML=`<audio controls preload="metadata" src="${esc(data.signedUrl)}"></audio>`}catch(_){a.textContent='Vocal indisponible'}})};
   const head=()=>{const X=fresh(),ai=X.ai!==false;return `<button class="wa-ib" data-wx="close" aria-label="Retour">${I.back}</button>${ibAv(X,42)}
     <div class="wa-who"><b>${esc(X.name||X.phone||'Visiteur')}</b><small>${esc([dgList().length||(S.conc.cfg||{}).title?dgName(X.grp||''):'',X.phone,X.src&&('via '+X.src)].filter(Boolean).join(' · ')||'Visiteur sans compte')}</small></div>
     <div class="wa-mode" role="group" aria-label="Qui répond ?"><button type="button" class="${ai?'on':''}" data-wx="ai">🤖 IA</button><button type="button" class="${ai?'':'on me'}" data-wx="me">👤 Moi</button></div>
-    <button class="wa-ib" data-wx="menu" aria-label="Plus d'options">⋮</button>`};
+    <button class="wa-ib wa-blk${X.blocked?' on':''}" data-wx="block" aria-label="${X.blocked?'Débloquer ce client':'Bloquer ce client'}" title="${X.blocked?'Débloquer':'Bloquer'}">⛔</button><button class="wa-ib" data-wx="menu" aria-label="Plus d'options">⋮</button>`};
   L.innerHTML=`<div class="wa-chat" role="dialog" aria-label="Conversation"><header class="wa-ch" id="waH">${head()}</header>
    <div class="wa-mode-note" id="waN"></div><div class="wa-msgs" id="ccMsgs"></div>
-   <div class="wa-ed" id="waEd" hidden><span>✏️</span><div><b>Modifier le message</b><small id="waEdT"></small></div><button type="button" data-wx="edx" aria-label="Annuler la modification">✕</button></div><form class="wa-in" id="waF"><input id="ccTxt" maxlength="1200" placeholder="Écrire un message" autocomplete="off"><button id="ccSend" aria-label="Envoyer">${I.send}</button></form></div>`;
+   <div class="wa-ed" id="waEd" hidden><span>✏️</span><div><b>Modifier le message</b><small id="waEdT"></small></div><button type="button" data-wx="edx" aria-label="Annuler la modification">✕</button></div><form class="wa-in" id="waF"><button type="button" class="wa-att" data-wx="att" aria-label="Envoyer une photo ou une vidéo">＋</button><input type="file" id="ccFile" accept="image/*,video/*" class="fpick"><input id="ccTxt" maxlength="1200" placeholder="Écrire un message ou un lien" autocomplete="off"><button type="button" class="wa-mic" data-wx="rec" aria-label="Enregistrer un vocal">🎤</button><button id="ccSend" aria-label="Envoyer">${I.send}</button></form></div>`;
   const note=()=>{const n=$('#waN');if(n)n.innerHTML=fresh().ai!==false?"🤖 L'IA répond automatiquement. Touche <b>Moi</b> pour prendre la main.":"👤 Tu réponds toi-même. L'IA ne répond plus à cette personne."};
   let editing=null;const edOff=()=>{editing=null;const z=$('#waEd');if(z)z.hidden=true};
+  const pushAdm=async(text)=>{const {data,error}=await S.be.sb.from('visit_chats').select('msgs').eq('id',id).maybeSingle();if(error)throw error;const msgs=[...((data&&data.msgs)||x.msgs||[]),{role:'admin',text,at:Date.now()}].slice(-200);
+    await upd({msgs,unread:false,updated_at:new Date().toISOString()});concPushVisitor(id,imgStrip(text)||text);draw.done=0;draw()};
+  const blockToggle=async()=>{const X=fresh(),b=!X.blocked;if(!confirm(b?`Bloquer ${X.name||'ce client'} ? Il ne pourra plus vous écrire${X.phone?' avec le numéro '+X.phone:''}.`:`Débloquer ${X.name||'ce client'} ?`))return;
+    try{await upd(b?{blocked:true,ai:false}:{blocked:false});await blkList(X.phone,b);$('#waH').innerHTML=head();note();toast(b?'⛔ Client bloqué':'Client débloqué')}catch(_){toast('Impossible pour le moment')}};
+  const sendFile=async f=>{const vid=/^video\//.test(f.type||'');if(!vid&&!/^image\//.test(f.type||'')){toast('Choisis une photo ou une vidéo');return}if(f.size>50*1024*1024){toast('Fichier trop lourd (50 Mo max)');return}
+    const b=$('#ccSend');b.disabled=true;toast(vid?'Envoi de la vidéo…':'Envoi de la photo…');
+    try{let blob=f,ext=(f.name.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5);if(!vid){blob=await (await fetch(await compress(f,2560,3800000))).blob();ext='jpg'}
+      const path=`${S.be.uid}/chat/${Date.now()}.${ext||'mp4'}`;const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:vid?(f.type||'video/mp4'):'image/jpeg',upsert:false});if(error)throw error;
+      const cap=$('#ccTxt').value.trim();await pushAdm((cap?cap+'\n':(vid?'🎬 Vidéo\n':'📷 Photo\n'))+`[${vid?'pvid':'pimg'}:${path}]`);$('#ccTxt').value='';toast('Envoyé ✓')}catch(_){toast("L'envoi n'est pas passé")}b.disabled=false};
+  let AR=null;const admRec=async()=>{const mb=$('.wa-mic');if(AR){AR.send=true;AR.mr.stop();return}
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('Vocal impossible sur ce téléphone');return}
+    let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(_){toast('Autorise le micro pour envoyer un vocal');return}
+    const mr=new MediaRecorder(st),ch=[],t0=Date.now();AR={mr,send:false};mr.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
+    if(mb){mb.classList.add('on');mb.textContent='■'}const I_=$('#ccTxt');const ph=I_.placeholder;I_.placeholder='🔴 Enregistrement… touche ■ pour envoyer';
+    const to=setTimeout(()=>{if(AR){AR.send=true;mr.stop()}},120000);
+    mr.onstop=async()=>{clearTimeout(to);st.getTracks().forEach(z=>z.stop());const send=AR&&AR.send;AR=null;if(mb){mb.classList.remove('on');mb.textContent='🎤'}I_.placeholder=ph;
+      const dur=Math.round((Date.now()-t0)/1000);if(!send||dur<1)return;
+      try{const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});const ext=/mp4|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':'webm';const path=`${S.be.uid}/chat/${Date.now()}.${ext}`;
+        const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:blob.type.split(';')[0],upsert:false});if(error)throw error;await pushAdm(`🎤 Vocal (${dur} s)\n[paud:${path}]`);toast('Vocal envoyé ✓')}catch(_){toast("Le vocal n'est pas parti")}};
+    mr.start(250)};
   S.conc.open={id,draw};ls.set('ibOpen',{id,t:Date.now()});draw();note();
   const close=()=>{S.conc.open=null;ls.set('ibOpen',null);L.innerHTML='';if(S.route.v==='inbox'){const l=$('#ibList');if(l)l.innerHTML=ibRows();else render()}};
   if(x.unread)upd({unread:false}).then(()=>{const l=$('#ibList');if(l)l.innerHTML=ibRows()}).catch(()=>{});
@@ -4067,14 +4188,17 @@ function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return
       <button data-wm="fav">${fav?'☆ Retirer des favoris':'⭐ Ajouter aux favoris'}</button>
       <button data-wm="arch">${arc?'📤 Désarchiver':'🗄️ Archiver la discussion'}</button>
       ${wa?`<a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">💬 Écrire sur WhatsApp</a>`:''}
+      <button data-wm="grp">👥 Ajouter à un groupe</button>
+      <button data-wm="block" class="red">${X.blocked?'✅ Débloquer ce client':'⛔ Bloquer ce client'}</button>
       <button data-wm="del" class="red">🗑️ Supprimer la discussion</button></div>`;
     $('.wa-chat').appendChild(m);
     m.onclick=async e=>{const b=e.target.closest('[data-wm]');m.remove();if(!b)return;const k=b.dataset.wm;
+      if(k==='grp')return grpPick([id]);if(k==='block')return blockToggle();
       if(k==='fav'){await ibMetaSet('fav',id,!fav);toast(fav?'Retiré des favoris':'Ajouté aux favoris ⭐')}
       if(k==='arch'){await ibMetaSet('arch',id,!arc);toast(arc?'Discussion désarchivée':'Discussion archivée 🗄️');close()}
       if(k==='del'){if(!confirm('Supprimer toute cette discussion ? Cette action est définitive.'))return;
         try{const {error}=await S.be.sb.from('visit_chats').delete().eq('id',id);if(error)throw error;S.conc.chats=(S.conc.chats||[]).filter(y=>y.id!==id);toast('Discussion supprimée');close()}catch(_){toast('Suppression impossible pour le moment')}}}};
-  $('.wa-chat').onclick=async e=>{const b=e.target.closest('[data-wx]');if(b){const k=b.dataset.wx;if(k==='close')return close();if(k==='edx'){edOff();$('#ccTxt').value='';return}if(k==='ai')return fresh().ai===false&&setMode(true);if(k==='me')return fresh().ai!==false&&setMode(false);if(k==='menu')return menu()}
+  $('.wa-chat').onclick=async e=>{const b=e.target.closest('[data-wx]');if(b){const k=b.dataset.wx;if(k==='close')return close();if(k==='edx'){edOff();$('#ccTxt').value='';return}if(k==='ai')return fresh().ai===false&&setMode(true);if(k==='me')return fresh().ai!==false&&setMode(false);if(k==='menu')return menu();if(k==='block')return blockToggle();if(k==='att')return $('#ccFile').click();if(k==='rec')return admRec()}
     const w=e.target.closest('.wb');if(w&&!e.target.closest('a,audio')){const i=+w.dataset.mi;const X=fresh(),tgt=(X.msgs||[])[i];if(!tgt)return;
       const txt=String(tgt.text||''),canEd=tgt.role!=='user'&&!/\[(img|aud|pimg|pvid):/.test(txt)&&txt.trim();
       const m=document.createElement('div');m.className='wa-menu-bg';m.innerHTML=`<div class="wa-menu">${canEd?'<button data-wbm="ed">✏️ Modifier le message</button>':''}<button data-wbm="cp">📋 Copier le texte</button><button data-wbm="del" class="red">🗑️ Supprimer le message</button></div>`;
@@ -4085,6 +4209,7 @@ function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return
         if(!confirm('Supprimer ce message ?'))return;
         try{const {data,error}=await S.be.sb.from('visit_chats').select('msgs').eq('id',id).maybeSingle();if(error)throw error;const cur=(data&&data.msgs)||X.msgs||[];
           const msgs=cur.filter(mm=>!(mm.at===tgt.at&&mm.text===tgt.text&&mm.role===tgt.role));await upd({msgs});draw(true);toast('Message supprimé')}catch(_){toast('Suppression impossible pour le moment')}}}};
+  {const cf=$('#ccFile');if(cf)cf.onchange=()=>{const f=cf.files&&cf.files[0];cf.value='';if(f)sendFile(f)}}
   $('#waF').onsubmit=async e=>{e.preventDefault();const t=$('#ccTxt').value.trim();if(!t)return;const b=$('#ccSend');b.disabled=true;
     if(editing){const E=editing;try{const {data,error}=await S.be.sb.from('visit_chats').select('msgs').eq('id',id).maybeSingle();if(error)throw error;const cur=[...((data&&data.msgs)||x.msgs||[])];
         const k=cur.findIndex(mm=>mm.at===E.at&&mm.role===E.role&&mm.text===E.text);if(k<0)throw new Error('introuvable');if(t!==E.text){cur[k]={...cur[k],text:t,ed:Date.now()};await upd({msgs:cur,updated_at:new Date().toISOString()});concPushVisitor(id,'✏️ '+t)}
@@ -5515,4 +5640,46 @@ html:root[data-theme=light] .nav.cln .nav-in>button:not(.on),html:root[data-them
 .wa .wa-gmode .sw2 button{flex:1;height:42px;border:0;border-radius:999px;background:transparent;color:var(--w-mu,#8DB39F);font:700 14px 'DM Sans',sans-serif}
 .wa .wa-gmode .sw2 button.on{background:linear-gradient(135deg,#3F9764,#146640);color:#fff;box-shadow:0 8px 16px -10px rgba(27,124,79,.8)}
 .wa .wa-gmode .sw2 button.on.me{background:linear-gradient(135deg,#A5DABE,#60AF78);color:#051910}
-.wa .wa-gmode small{display:block;margin:7px 6px 0;color:var(--w-mu,#8DB39F);font:500 12.5px/1.4 'DM Sans',sans-serif}</style></body></html>
+.wa .wa-gmode small{display:block;margin:7px 6px 0;color:var(--w-mu,#8DB39F);font:500 12.5px/1.4 'DM Sans',sans-serif}</style><style id="mk-css">
+/* ===== Madame K : page client claire « crème & chocolat » ===== */
+a.lk{color:inherit;text-decoration:underline;word-break:break-all}html:root[data-theme] .vs-gate.vs-wa{min-height:100svh;display:flex;align-items:center;justify-content:center;padding:28px 20px;background:#FBF6E4!important;color:#4B2E21}html:root[data-theme] .vs-wa .vg-card{width:100%;max-width:420px;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;text-align:left;color:#4B2E21}html:root[data-theme] .vs-wa .vg-logo2{width:88px;height:88px;border-radius:30px;margin:0 auto 14px;display:grid;place-items:center;background:linear-gradient(135deg,#6A4331,#4B2E21);color:#F2E6B3;font:800 42px 'Poppins',sans-serif;box-shadow:0 18px 30px -16px rgba(75,46,33,.55)}html:root[data-theme] .vs-wa h1{text-align:center;font:800 28px 'Poppins',sans-serif;color:#4B2E21;margin:0}html:root[data-theme] .vs-wa .vg-sub{text-align:center;color:#8A7363;margin:6px 0 18px;font-size:14px}html:root[data-theme] .vs-wa form label{display:block;font:600 13px 'Poppins',sans-serif;color:#7A5E4C;margin:14px 0 6px}html:root[data-theme] .vs-wa form input{width:100%;height:54px;border-radius:18px;border:0;background:#fff;color:#4B2E21;font:500 16px 'Poppins',sans-serif;padding:0 18px;box-shadow:0 6px 18px -14px rgba(75,46,33,.55);outline:none}html:root[data-theme] .vs-wa form input:focus{box-shadow:0 0 0 2px #4B2E21}html:root[data-theme] .vs-wa .vg-err{display:block;min-height:18px;color:#B3261E;font-size:13px;margin-top:8px}html:root[data-theme] .vs-wa form button{width:100%;height:56px;margin-top:6px;border:0;border-radius:18px;background:linear-gradient(135deg,#6A4331,#4B2E21);color:#fff;font:700 16px 'Poppins',sans-serif;box-shadow:0 14px 26px -14px rgba(75,46,33,.6)}html:root[data-theme] .vs-wa .vg-back{margin-top:22px;background:#fff;border-radius:20px;padding:14px 16px;font-size:13px;line-height:1.5;color:#7A6A5E;box-shadow:0 6px 18px -14px rgba(75,46,33,.5)}html:root[data-theme] .vs-wa .vg-back b{color:#4B2E21}html:root[data-theme] .vs-butter{--panel:#fff;--line:rgba(75,46,33,.10);--text:#4B2E21;--muted:#8A7363;background:#FBF6E4!important;color:#4B2E21}html:root[data-theme] .vs-butter .vs-hd{background:rgba(255,255,255,.92)!important;color:#4B2E21;border:0!important;margin:8px 10px 4px;border-radius:22px;box-shadow:0 8px 24px -18px rgba(75,46,33,.6)}html:root[data-theme] .vs-butter .vs-hd .mid b,html:root[data-theme] .vs-butter .vs-hd b{color:#4B2E21!important}html:root[data-theme] .vs-butter .vs-hd small{color:#7A5A2E!important}html:root[data-theme] .vs-butter .vs-hd .icon-btn{color:#4B2E21}html:root[data-theme] .vs-butter .vs-tag{background:#F2E6B3!important;color:#4B2E21!important;border:0!important}html:root[data-theme] .vs-butter .vs-av,html:root[data-theme] .vs-butter .vav{background:linear-gradient(135deg,#6A4331,#4B2E21)!important;border-radius:14px!important}html:root[data-theme] .vs-butter .vs-m{background:#FBF6E4!important}html:root[data-theme] .vs-butter .vb{background:#fff!important;color:#4B2E21!important;border:0!important;border-radius:20px!important;border-bottom-left-radius:8px!important;box-shadow:0 6px 16px -12px rgba(75,46,33,.5)}html:root[data-theme] .vs-butter .vr.me .vb,html:root[data-theme] .vs-butter .vb.me{background:linear-gradient(135deg,#6A4331,#4B2E21)!important;color:#fff!important;border-radius:20px!important;border-bottom-right-radius:8px!important;box-shadow:none}html:root[data-theme] .vs-butter .vb small{color:#A08977!important}html:root[data-theme] .vs-butter .vr.me .vb small,html:root[data-theme] .vs-butter .vb.me small{color:rgba(255,255,255,.7)!important}html:root[data-theme] .vs-butter .vb em{color:#7A5A2E!important}html:root[data-theme] .vs-butter .vs-day{background:#fff!important;color:#8A7363!important}html:root[data-theme] .vs-butter .vs-sg button{background:#fff!important;color:#4B2E21!important;border:1px solid rgba(75,46,33,.15)!important}html:root[data-theme] .vs-butter .vs-note{color:#A08977}html:root[data-theme] .vs-butter .vs-f{background:transparent!important;border:0!important;padding:6px 10px calc(12px + env(safe-area-inset-bottom,0px))!important}html:root[data-theme] .vs-butter .vs-f textarea{background:#fff!important;border:0!important;color:#4B2E21!important;box-shadow:0 10px 26px -18px rgba(75,46,33,.6)}html:root[data-theme] .vs-butter .vs-ph{background:#F2E6B3!important;border:0!important;color:#4B2E21!important;font-size:22px}html:root[data-theme] .vs-butter #vsB{background:linear-gradient(135deg,#6A4331,#4B2E21)!important;color:#fff!important;border:0!important}html:root[data-theme] .vs-butter .vs-ct{background:#fff!important;color:#4B2E21;border:0!important}html:root[data-theme] .vs-ph{font-size:22px;font-weight:600}html:root[data-theme] .vs-plus{margin:0 10px 6px;background:#fff;color:#4B2E21;border-radius:24px;padding:16px;box-shadow:0 16px 40px -18px rgba(0,0,0,.45)}html:root[data-theme] .vs-plus[hidden]{display:none}html:root[data-theme] .vs-plus>b{font:700 15px 'Poppins',sans-serif}html:root[data-theme] .vs-plus .g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 8px}html:root[data-theme] .vs-plus .g>*{display:flex;flex-direction:column;align-items:center;gap:6px;font:600 12.5px 'Poppins',sans-serif;color:#4B2E21;background:none;border:0;cursor:pointer;padding:0}html:root[data-theme] .vs-plus i{width:56px;height:56px;border-radius:20px;background:#F2E6B3;display:grid;place-items:center;font-style:normal;font-size:20px;color:#4B2E21}html:root[data-theme] .vs-plus i svg{width:24px;height:24px}html:root[data-theme] .vs-plus small{display:block;color:#8A7363;font-size:12px}html:root[data-theme] .vs-vid{display:block;width:100%;max-width:260px;border-radius:14px;margin-bottom:4px;background:#000}
+html:root[data-theme] .vs-butter .vs-l{display:grid;place-items:center;width:100%;height:100%;color:#F2E6B3;font:800 15px Poppins,sans-serif}
+html:root[data-theme] .vs-butter .vs-av.lg .vs-l{font-size:20px}
+
+html:root[data-theme] .vs-wa .vg-sub{color:#8A7363!important}
+html:root[data-theme] .vs-wa form label{color:#7A5E4C!important}
+html:root[data-theme] .vs-wa form input{background:#fff!important;color:#4B2E21!important;border:0!important}
+html:root[data-theme] .vs-wa form input::placeholder{color:#B9A592!important}
+html:root[data-theme] .vs-wa form button{background:linear-gradient(135deg,#6A4331,#4B2E21)!important;color:#fff!important;border:0!important}
+html:root[data-theme] .vs-butter #vsB,html:root[data-theme] .vs-butter .vs-f button:not(.vs-ph){background:linear-gradient(135deg,#6A4331,#4B2E21)!important;color:#fff!important;border:0!important}
+html:root[data-theme] .vs-butter .vs-push,html:root[data-theme] .vs-butter .vs-push *{color:#4B2E21!important}
+html:root[data-theme] .vs-butter .vs-push{background:#fff!important;border:0!important}
+html:root[data-theme] .vs-butter .vs-push button{background:#4B2E21!important;color:#fff!important}
+html:root[data-theme] .vs-butter .vs-note{color:#A08977!important}
+html:root[data-theme] .vs-butter .vs-hd .icon-btn,html:root[data-theme] .vs-butter .vs-hd .icon-btn svg{color:#4B2E21!important;stroke:#4B2E21}
+html:root[data-theme] .vs-butter .vs-hd .icon-btn{background:#F2E6B3!important}
+html:root[data-theme] .vs-butter a.lk{color:#6A4331!important}
+html:root[data-theme] .vs-butter .vr.me a.lk{color:#F2E6B3!important}
+html:root[data-theme] body section.vs.vs-butter .vs-f>button#vsB,html:root[data-theme] body section.vs.vs-butter #vsB,html:root[data-theme] body section.vs.vs-butter .vs-f .vs-rs{background:linear-gradient(135deg,#6A4331,#4B2E21)!important;color:#fff!important;border:0!important;box-shadow:0 10px 20px -12px rgba(75,46,33,.7)!important}
+.wa-in{gap:6px!important}.wa-in input#ccTxt{min-width:0!important;flex:1 1 auto!important;width:auto!important}
+.wa-ch .wa-mode button{padding:0 8px!important}
+/* ===== Côté admin ===== */
+.wa-in .wa-att,.wa-in .wa-mic{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:var(--w-sf,#092E1D);color:var(--w-tx,#EAF6EF);font-size:20px;display:grid;place-items:center}
+.wa-in .wa-mic{font-size:17px}.wa-in .wa-mic.on{background:#D92D20;color:#fff;animation:mkp 1s infinite}
+@keyframes mkp{50%{opacity:.6}}
+.cc-vid{display:block}.cc-vid video{display:block;width:100%;max-width:260px;border-radius:12px;background:#000}.cc-dl{display:inline-block;margin-top:4px;font-size:12px;color:inherit;opacity:.8}
+.wb .t a.lk{color:inherit}
+.dg-tag.blk{background:rgba(217,45,32,.15)!important;color:#E5484D!important}
+.wa-ib.wa-blk{font-size:16px;opacity:.75}.wa-ib.wa-blk.on{opacity:1;background:rgba(217,45,32,.2)!important}
+.grp-sheet{max-height:90vh;overflow-y:auto}
+.grp-list{display:flex;flex-direction:column;gap:8px}
+.grp-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;border-radius:16px;background:var(--k-sf2,#092E1D);color:var(--k-tx,#EAF6EF);text-align:left}
+.grp-row div{flex:1}.grp-row b{display:block;font-size:15px}.grp-row small{color:var(--k-mu,#8DB39F);font-size:12.5px}.grp-row i{font-style:normal;font-size:22px;opacity:.6}
+.grp-ic{width:42px;height:42px;border-radius:14px;background:var(--k-sf,#051910);display:grid;place-items:center;font-size:20px;flex:none}.grp-ic.big{width:42px;height:42px}
+.grp-hint{text-align:center;font-size:12.5px;opacity:.7;padding:8px 20px}
+.grp-q{width:100%;height:44px;border-radius:14px;border:1px solid var(--k-bd,rgba(165,218,190,.15));background:var(--k-sf2,#092E1D);color:var(--k-tx,#EAF6EF);padding:0 14px;font-size:15px;margin:4px 0 8px}
+.grp-acts{display:flex;gap:8px;margin:6px 0}.grp-acts button{flex:1;height:36px;border-radius:999px;border:0;background:var(--k-sf2,#092E1D);color:var(--k-tx,#EAF6EF);font-weight:600}
+.grp-plist{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.grp-pick{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:12px}.grp-pick input{width:20px;height:20px;accent-color:#1B7C4F}.grp-pick div{flex:1}.grp-pick b{display:block;font-size:14.5px}.grp-pick small{font-size:12px;opacity:.7}
+.grp-mbg{position:fixed;inset:0;z-index:90}
+</style></body></html>

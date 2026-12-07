@@ -18,14 +18,15 @@ const json = (b: unknown, status = 200) =>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PER_DAY = 40;
 const IMG = /\n?\[img:([\w\-\/.]+)\]/, AUD = /\n?\[aud:([\w\-\/.]+)\]/;
-const PIMG = /\n?\[pimg:([\w\-\/.]+)\]/, PVID = /\n?\[pvid:([\w\-\/.]+)\]/;
-const media = (t: string) => t.replace(PIMG, " (photo de présentation envoyée par l'équipe)").replace(PVID, " (vidéo de présentation envoyée par l'équipe)").replace(IMG, " (photo envoyée)").replace(AUD, " (message vocal)").replace(/^📷 Photo envoyée|^🎤 Message vocal \(\d+ s\)/, "").trim() || "(message)";
+const PIMG = /\n?\[pimg:([\w\-\/.]+)\]/, PVID = /\n?\[pvid:([\w\-\/.]+)\]/, VID = /\n?\[vid:([\w\-\/.]+)\]/, PAUD = /\n?\[paud:([\w\-\/.]+)\]/;
+const media = (t: string) => t.replace(PIMG, " (photo de présentation envoyée par l'équipe)").replace(PVID, " (vidéo de présentation envoyée par l'équipe)").replace(VID, " (vidéo envoyée par la personne)").replace(PAUD, " (message vocal de l'équipe)").replace(IMG, " (photo envoyée)").replace(AUD, " (message vocal)").replace(/^📷 Photo envoyée|^🎤 Message vocal \(\d+ s\)/, "").trim() || "(message)";
 function b64(u: Uint8Array): string { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
 
 const RULES = `
 Règles permanentes (prioritaires sur tout le reste) :
 - Tu es un assistant virtuel (une IA). Si on te demande si tu es humain, dis honnêtement que tu es une IA et qu'un membre de l'équipe peut prendre le relais.
-- Réponds en français simple, chaleureux et court (3 à 5 phrases maximum), ou en lingala si la personne écrit en lingala.
+- Réponds en français simple, chaleureux et court (2 à 4 phrases), ou en lingala si la personne écrit en lingala.
+- Formule tes propres réponses avec tes mots (ne recopie pas mot pour mot les questions-réponses) : sois vivant, attentionné et vendeur, mets en valeur ce qui intéresse la personne, pose une petite question pour faire avancer la conversation (taille, couleur, quantité, lieu de livraison…) et propose clairement l'étape suivante (commander, envoyer une photo, réserver).
 - Comprends les questions même si elles sont formulées autrement, avec des fautes, en abrégé ou avec d'autres mots que dans les questions-réponses : cherche le sens, pas les mots exacts.
 - Pour tout ce qui concerne Koris (prix, paiement, inscription, fonctionnement, contacts), appuie-toi sur les informations et les questions-réponses ci-dessus. N'invente jamais de prix, d'adresse, de délai ni de promesse : si l'information n'y est pas, dis-le simplement et propose que l'équipe réponde (WhatsApp ci-dessus s'il est indiqué).
 - Pour les salutations, les remerciements et les questions générales (conseils de prudence pour un premier rendez-vous, comment utiliser un téléphone, etc.), réponds naturellement et utilement.
@@ -45,16 +46,16 @@ Deno.serve(async (req) => {
     const root: any = setRow?.data || {};
     // Plusieurs discussions : chaque lien (&d=d2…) a sa propre IA (instructions, questions-réponses, accueil)
     const groups: any[] = Array.isArray(root.groups) ? root.groups : [];
-    const pick = (g: string) => { const G = g ? groups.find((x: any) => x && x.id === g) : null; return G ? { ...root, name: String(G.name || "").trim() || root.name, on: root.on !== false && G.on !== false, welcome: G.welcome || root.welcome, instr: G.instr, info: G.info, faq: G.faq, wmedia: G.wmedia, wcap: G.wcap, gid: G.id, gtitle: String(G.title || "") } : { ...root, gid: "", gtitle: "" }; };
+    const pick = (g: string) => { const G = g ? groups.find((x: any) => x && x.id === g) : null; return G ? { ...root, name: String(G.name || "").trim() || root.name, on: root.on !== false && G.on !== false, welcome: G.welcome || root.welcome, instr: G.instr, info: G.info, faq: G.faq, wmedia: G.wmedia, wcap: G.wcap, gate: G.gate === "wa" ? "wa" : "", theme: G.theme === "butter" ? "butter" : "", gid: G.id, gtitle: String(G.title || "") } : { ...root, gid: "", gtitle: "" }; };
     let cfg: any = pick(/^d\d{1,3}$/.test(String(body.grp || "")) ? String(body.grp) : "");
-    let pub = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || "") };
+    let pub: any = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || ""), gate: cfg.gate || "", theme: cfg.theme || "" };
 
     if (action === "config") return json({ ...pub, v: 2 });
 
     const vid = String(body.vid || "");
     if (!UUID.test(vid)) return json({ error: "visiteur invalide" }, 400);
     const { data: row } = await sb.from("visit_chats").select("*").eq("id", vid).maybeSingle();
-    if (row && row.grp !== undefined && (row.grp || "") !== cfg.gid) { cfg = pick(row.grp || ""); pub = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || "") }; }
+    if (row && row.grp !== undefined && (row.grp || "") !== cfg.gid) { cfg = pick(row.grp || ""); pub = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || ""), gate: cfg.gate || "", theme: cfg.theme || "" }; }
 
     // Le visiteur demande à être prévenu des réponses de l'équipe
     if (action === "sub") {
@@ -91,6 +92,10 @@ Deno.serve(async (req) => {
     // action « send »
     const text = String(body.text || "").trim().slice(0, 1200);
     if (!text) return json({ error: "message vide" }, 400);
+    // Client bloqué par l'équipe (discussion bloquée ou numéro sur la liste noire)
+    const blk = new Set((Array.isArray(root.blocked) ? root.blocked : []).map((x: any) => String(x).replace(/\D/g, "")));
+    const ph = String(body.phone || row?.phone || "").replace(/\D/g, "");
+    if (row?.blocked || (ph && blk.has(ph))) return json({ blocked: true, reply: "", at: Date.now(), more: [] });
     const now = Date.now();
     const today = new Date().toISOString().slice(0, 10);
     const chat: any = row || { id: vid, name: "", phone: "", src: String(body.src || "").slice(0, 60), msgs: [], ai: true, n_today: 0, day: today, grp: cfg.gid };
@@ -208,7 +213,7 @@ async function askGemini(key: string, system: string, msgs: any[], audio: { mime
         signal: ac.signal,
         method: "POST",
         headers: { "x-goog-api-key": key, "content-type": "application/json" },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: 700, temperature: 0.6 } }),
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: 450, temperature: 0.85 } }),
       });
       if (!r.ok) { console.log("gemini", model, r.status, (await r.text()).slice(0, 300)); continue; }
       const out = await r.json();
