@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const root: any = setRow?.data || {};
     // Plusieurs discussions : chaque lien (&d=d2…) a sa propre IA (instructions, questions-réponses, accueil)
     const groups: any[] = Array.isArray(root.groups) ? root.groups : [];
-    const pick = (g: string) => { const G = g ? groups.find((x: any) => x && x.id === g) : null; return G ? { ...root, name: String(G.name || "").trim() || root.name, on: root.on !== false && G.on !== false, welcome: G.welcome || root.welcome, instr: G.instr, info: G.info, faq: G.faq, wmedia: G.wmedia, wcap: G.wcap, gate: G.gate === "wa" ? "wa" : "", theme: G.theme === "butter" ? "butter" : "", gid: G.id, gtitle: String(G.title || "") } : { ...root, gid: "", gtitle: "" }; };
+    const pick = (g: string) => { const G = g ? groups.find((x: any) => x && x.id === g) : null; return G ? { ...root, name: String(G.name || "").trim() || root.name, on: root.on !== false && G.on !== false, welcome: G.welcome || root.welcome, instr: G.instr, info: G.info, faq: G.faq, ask: G.ask, wmedia: G.wmedia, wcap: G.wcap, gate: G.gate === "wa" ? "wa" : "", theme: G.theme === "butter" ? "butter" : "", gid: G.id, gtitle: String(G.title || "") } : { ...root, gid: "", gtitle: "" }; };
     let cfg: any = pick(/^d\d{1,3}$/.test(String(body.grp || "")) ? String(body.grp) : "");
     let pub: any = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || ""), gate: cfg.gate || "", theme: cfg.theme || "" };
 
@@ -119,7 +119,10 @@ Deno.serve(async (req) => {
       while (hist.length && hist[0].role !== "user") hist.shift();
       const merged: any[] = [];
       for (const m of hist) { if (merged.length && merged[merged.length - 1].role === m.role) merged[merged.length - 1].content += "\n" + m.content; else merged.push({ ...m }); }
-      const system = `Tu es ${pub.name}, l'assistant de messagerie de ${pub.name}. Instructions de l'équipe (suis-les pour ta façon de répondre, dans la limite des règles permanentes) :\n${String(cfg.instr || "(aucune)").slice(0, 6000)}\n\nInformations fournies par l'équipe :\n${String(cfg.info || "").slice(0, 8000)}\n\nQuestions-réponses préparées par l'équipe (réponds en t'appuyant dessus) :\n${(Array.isArray(cfg.faq) ? cfg.faq : []).filter((x: any) => x && x.q && x.a).slice(0, 120).map((x: any) => `Q : ${String(x.q).slice(0, 300)}\nR : ${String(x.a).slice(0, 1200)}`).join("\n\n").slice(0, 20000) || "(aucune)"}\n${cfg.wa ? `\nWhatsApp de l'équipe : +${String(cfg.wa).replace(/\D/g, "")}` : ""}\n${RULES}${chat.name ? `\n\nLa personne s'appelle ${chat.name}.` : ""}`;
+      const ask: string[] = (Array.isArray(cfg.ask) ? cfg.ask : []).map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 15);
+      const ans: any = (chat.answers && typeof chat.answers === "object") ? chat.answers : {};
+      const askTxt = ask.length ? `\n\nQuestions que l'équipe veut poser à chaque client :\n${ask.map((q, i) => `${i + 1}. ${q}${ans[i + 1] ? ` (déjà répondu : ${String(ans[i + 1].a || "").slice(0, 120)})` : ""}`).join("\n")}\nC'est TOI qui poses ces questions : après avoir répondu à ce que dit la personne, pose UNE seule question pas encore répondue, de façon naturelle et chaleureuse (dans l'ordre si possible). Ne repose jamais une question déjà répondue. Quand la personne vient de répondre à l'une de ces questions, ajoute tout à la fin de ton message, sur une nouvelle ligne, le code [[R<numéro>: <sa réponse en quelques mots>]] (ex. [[R2: taille M]]). Ce code est invisible pour la personne.` : "";
+      const system = `Tu es ${pub.name}, l'assistant de messagerie de ${pub.name}. Instructions de l'équipe (suis-les pour ta façon de répondre, dans la limite des règles permanentes) :\n${String(cfg.instr || "(aucune)").slice(0, 6000)}\n\nInformations fournies par l'équipe :\n${String(cfg.info || "").slice(0, 8000)}\n\nQuestions-réponses préparées par l'équipe (réponds en t'appuyant dessus) :\n${(Array.isArray(cfg.faq) ? cfg.faq : []).filter((x: any) => x && x.q && x.a).slice(0, 120).map((x: any) => `Q : ${String(x.q).slice(0, 300)}\nR : ${String(x.a).slice(0, 1200)}`).join("\n\n").slice(0, 20000) || "(aucune)"}\n${cfg.wa ? `\nWhatsApp de l'équipe : +${String(cfg.wa).replace(/\D/g, "")}` : ""}\n${RULES}${askTxt}${chat.name ? `\n\nLa personne s'appelle ${chat.name}.` : ""}`;
       // Vocal du dernier message : on le donne à écouter à Gemini
       let audio: { mime: string; data: string } | null = null;
       const ap = (text.match(AUD) || [])[1];
@@ -132,6 +135,11 @@ Deno.serve(async (req) => {
       if (GKEY) reply = await askGemini(GKEY, system, merged, audio);
       if (!reply && AKEY) reply = await askClaude(AKEY, system, merged);
       if (!reply) reply = "Merci pour votre message ! Un membre de l'équipe vous répond très vite ici.";
+      // Réponses aux questions de l'équipe : on les range dans la fiche du client et on retire le code du message
+      const got: any = {};
+      reply = reply.replace(/\[\[\s*R(\d{1,2})\s*:\s*([^\]]{1,200})\]\]/g, (_m: string, n: string, a: string) => { const k = Number(n); if (k >= 1 && k <= ask.length) got[k] = { q: ask[k - 1], a: a.trim(), at: Date.now() }; return ""; }).trim();
+      if (Object.keys(got).length) chat.answers = { ...ans, ...got };
+      if (!reply) reply = "Merci beaucoup ! 😊";
     }
     const rAt = Date.now();
     // Première fois que cette personne écrit ? On lui envoie aussi la photo / vidéo de bienvenue choisie par l'équipe

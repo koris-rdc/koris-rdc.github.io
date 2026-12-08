@@ -3983,7 +3983,7 @@ function faqMatch(q,faq){const qt=new Set(faqTok(q));if(!qt.size)return null;let
 /* ---------- côté administrateur (route « inbox ») ---------- */
 async function concLoad(){if(!S.owner)return;if(!S.be?.sb){S.conc.cfg={};S.conc.chats=[];S.conc.err='demo';return}
   try{const {data,error}=await S.be.sb.from('settings').select('data').eq('id','concierge').maybeSingle();if(error)throw error;if(!(S.conc.cfg&&S.route.v==='inbox'&&S.conc.tab==='faq'&&$('#fConc')))S.conc.cfg=data?.data||{};S.conc.err=''}catch(_){S.conc.cfg={};S.conc.err='cfg'}
-  try{const {data,error}=await S.be.sb.from('visit_chats').select('id,name,phone,src,grp,msgs,ai,unread,updated_at,blocked').order('updated_at',{ascending:false}).limit(1000);if(error)throw error;S.conc.chats=data||[];S.conc.chatErr=''}catch(_){S.conc.chats=[];S.conc.chatErr='setup'}
+  try{const {data,error}=await S.be.sb.from('visit_chats').select('id,name,phone,src,grp,msgs,ai,unread,updated_at,blocked,answers').order('updated_at',{ascending:false}).limit(1000);if(error)throw error;S.conc.chats=data||[];S.conc.chatErr=''}catch(_){S.conc.chats=[];S.conc.chatErr='setup'}
   try{const {data}=await S.be.sb.from('settings').select('data').eq('id','inbox').maybeSingle();const d=data?.data||{};S.conc.meta={fav:Array.isArray(d.fav)?d.fav:[],arch:Array.isArray(d.arch)?d.arch:[]}}catch(_){}
   if(S.conc.faq===null){if(!dgObj(S.conc.g||''))S.conc.g='';const o=dgObj(S.conc.g||'')||{};S.conc.faq=Array.isArray(o.faq)?o.faq.map(x=>({q:x.q||'',a:x.a||''})):[];S.conc.wm=null}
   if(!S.conc.wm)S.conc.wm=Array.isArray((dgObj(S.conc.g||'')||{}).wmedia)?dgObj(S.conc.g||'').wmedia.filter(x=>x&&x.path).map(x=>({type:x.type==='vid'?'vid':'img',path:x.path})):[]}
@@ -4084,6 +4084,10 @@ function inboxBody(){const C=S.conc;
    <p class="ib-lbl">Questions-réponses <small>${C.faq.length} · l'IA s'en sert pour répondre</small></p>
    <div id="faqList">${C.faq.map((x,i)=>faqRow(x,i)).join('')}</div>
    <button type="button" class="btn btn-ghost" data-faqadd="1" style="width:100%;flex:none;height:46px">${I.plus}Ajouter une question</button>
+   <div class="ask-box"><p class="ib-lbl" style="margin-top:0">❓ Mes questions aux clients <small>${(C.ask||[]).length} · l'IA les pose elle-même</small></p>
+    <p class="hint" style="padding:0;margin:0 0 10px">Écris les questions que tu veux poser à chaque client (ex. « Quelle est votre taille ? », « Dans quelle commune habitez-vous ? »). L'IA les pose <b>une par une</b>, au bon moment, et les réponses s'affichent dans une <b>fiche</b> en haut de la conversation.</p>
+    <div id="askList">${(C.ask||[]).map((q,i)=>`<div class="ask-r"><span>${i+1}</span><input class="aq" data-ai="${i}" maxlength="200" placeholder="Ta question au client" value="${esc(q)}"><button type="button" data-askdel="${i}" aria-label="Supprimer la question">${I.trash}</button></div>`).join('')}</div>
+    <button type="button" class="btn btn-ghost" data-askadd="1" style="width:100%;flex:none;height:46px">${I.plus}Ajouter une question à poser</button></div>
    <label class="field"><span>Informations générales (facultatif)</span><textarea id="ccInfo" maxlength="8000" style="min-height:120px" placeholder="Qui vous êtes, ce que vous proposez, horaires, moyens de paiement…">${esc(c.info||'')}</textarea></label>
    <p class="err" id="ccErr"></p><button class="btn btn-primary" id="ccSave" style="width:100%;flex:none">Enregistrer</button></form>
    <div class="ib-test"><p class="ib-lbl">🧪 Tester une question</p><div class="cc-rep"><input id="ccTq" maxlength="300" placeholder="Ex. Combien ça coûte ?"><button type="button" class="btn btn-primary" data-faqtest="1" style="flex:none;height:46px;padding:0 16px">Tester</button></div><div id="ccTr" class="ib-tr"></div></div>`;
@@ -4107,10 +4111,10 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
 const dgList=()=>Array.isArray((S.conc.cfg||{}).groups)?S.conc.cfg.groups:[];
 const dgObj=g=>g?dgList().find(x=>x.id===g):(S.conc.cfg||(S.conc.cfg={}));
 const dgName=g=>{if(!g)return String((S.conc.cfg||{}).title||'').trim()||'Discussion 1';const o=dgList().find(x=>x.id===g);return o?(o.title||'Discussion '+g.slice(1)):'Discussion'};
-function dgLoad(){const o=dgObj(S.conc.g||'')||{};S.conc.faq=Array.isArray(o.faq)?o.faq.map(x=>({q:x.q||'',a:x.a||''})):[];S.conc.wm=Array.isArray(o.wmedia)?o.wmedia.filter(x=>x&&x.path).map(x=>({type:x.type==='vid'?'vid':'img',path:x.path})):[]}
+function dgLoad(){const o=dgObj(S.conc.g||'')||{};S.conc.ask=Array.isArray(o.ask)?o.ask.map(String):[];S.conc.faq=Array.isArray(o.faq)?o.faq.map(x=>({q:x.q||'',a:x.a||''})):[];S.conc.wm=Array.isArray(o.wmedia)?o.wmedia.filter(x=>x&&x.path).map(x=>({type:x.type==='vid'?'vid':'img',path:x.path})):[]}
 function dgCollect(){if(!$('#fConc'))return;faqSync();const g=S.conc.g||'',o=dgObj(g);if(!o)return;const v=id=>{const e=$('#'+id);return e?e.value:''};
   o.on=$('#ccOn').checked;o.welcome=v('ccWel').trim().slice(0,200);o.info=v('ccInfo').trim().slice(0,8000);o.instr=v('ccInstr').trim().slice(0,6000);o.wcap=v('ccWcap').trim().slice(0,300);
-  o.faq=S.conc.faq.map(x=>({q:x.q,a:x.a}));o.wmedia=(S.conc.wm||[]).slice(0,4);
+  o.faq=S.conc.faq.map(x=>({q:x.q,a:x.a}));askSync();o.ask=(S.conc.ask||[]).map(s=>String(s).trim()).filter(Boolean).slice(0,15);o.wmedia=(S.conc.wm||[]).slice(0,4);
   if(g){o.title=v('ccTitle').trim().slice(0,40)||dgName(g);o.name=v('ccHead').trim().slice(0,40);const gt=$('#ccGate');if(gt)o.gate=gt.checked?'wa':'';const th=$('#ccTheme');if(th)o.theme=th.value==='butter'?'butter':''}else{o.title=v('ccTitle').trim().slice(0,40);o.name=v('ccHead').trim().slice(0,40)||'Koris';o.wa=v('ccWa').replace(/\D/g,'').slice(0,15)}}
 function dgSwitch(g){dgCollect();S.conc.g=g;dgLoad();const b=$('#ibBody');if(b){b.innerHTML=inboxBody();window.scrollTo(0,0)}}
 function dgNew(){dgCollect();const c=S.conc.cfg||(S.conc.cfg={});if(!Array.isArray(c.groups))c.groups=[];if(c.groups.length>=20){toast('20 discussions au maximum');return}
@@ -4125,11 +4129,15 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.dataset.ibdg!==undefined){S.conc.dg=a.dataset.ibdg==='*'?undefined:(a.dataset.ibdg==='1'?'':a.dataset.ibdg);return render()}
   const g=a.dataset.dg==='1'?'':a.dataset.dg;if(g!==(S.conc.g||''))dgSwitch(g)});
 const faqRow=(x,i)=>`<div class="faq-r" data-fi="${i}"><div class="h"><span>${i+1}</span><button type="button" data-faqdel="${i}" aria-label="Supprimer">${I.trash}</button></div><input class="fq" maxlength="300" placeholder="Question (ex. Combien coûte l'inscription ?)" value="${esc(x.q)}"><textarea class="fa" maxlength="1200" placeholder="Réponse que l'IA doit donner">${esc(x.a)}</textarea></div>`;
+function askSync(){document.querySelectorAll('#askList .aq').forEach(e=>{const i=+e.dataset.ai;if(S.conc.ask&&i<S.conc.ask.length)S.conc.ask[i]=e.value})}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-askadd],[data-askdel]');if(!a||!S.owner)return;e.preventDefault();askSync();S.conc.ask=S.conc.ask||[];
+  if(a.dataset.askadd){if(S.conc.ask.length>=15){toast('15 questions au maximum');return}S.conc.ask.push('')}else S.conc.ask.splice(+a.dataset.askdel,1);
+  const L=$('#askList');if(L){L.innerHTML=S.conc.ask.map((q,i)=>`<div class="ask-r"><span>${i+1}</span><input class="aq" data-ai="${i}" maxlength="200" placeholder="Ta question au client" value="${esc(q)}"><button type="button" data-askdel="${i}" aria-label="Supprimer la question">${I.trash}</button></div>`).join('');if(a.dataset.askadd){const z=L.querySelectorAll('.aq');z[z.length-1]&&z[z.length-1].focus()}}});
 function faqSync(){document.querySelectorAll('#faqList .faq-r').forEach(r=>{const i=+r.dataset.fi;if(S.conc.faq[i]){S.conc.faq[i].q=r.querySelector('.fq').value;S.conc.faq[i].a=r.querySelector('.fa').value}})}
 function inboxBind(){}
 async function concSave(quiet){const er=$('#ccErr'),b=$('#ccSave');dgCollect();const c=S.conc.cfg||{};
   const clean=o=>{const faq=(Array.isArray(o.faq)?o.faq:[]).map(x=>({q:String(x.q||'').trim().slice(0,300),a:String(x.a||'').trim().slice(0,1200)})).filter(x=>x.q&&x.a).slice(0,120);
-    return {on:o.on!==false,welcome:String(o.welcome||'').trim().slice(0,200),info:String(o.info||'').trim().slice(0,8000),instr:String(o.instr||'').trim().slice(0,6000),faq,wmedia:(Array.isArray(o.wmedia)?o.wmedia:[]).slice(0,4),wcap:String(o.wcap||'').trim().slice(0,300)}};
+    return {ask:(Array.isArray(o.ask)?o.ask:[]).map(s=>String(s||'').trim().slice(0,200)).filter(Boolean).slice(0,15),on:o.on!==false,welcome:String(o.welcome||'').trim().slice(0,200),info:String(o.info||'').trim().slice(0,8000),instr:String(o.instr||'').trim().slice(0,6000),faq,wmedia:(Array.isArray(o.wmedia)?o.wmedia:[]).slice(0,4),wcap:String(o.wcap||'').trim().slice(0,300)}};
   const data={lists:Array.isArray(c.lists)?c.lists:[],blocked:Array.isArray(c.blocked)?c.blocked:[],...clean(c),title:String(c.title||'').trim().slice(0,40),name:String(c.name||'Koris').trim().slice(0,40)||'Koris',wa:String(c.wa||'').replace(/\D/g,'').slice(0,15),
     groups:dgList().filter(x=>x&&/^d\d{1,3}$/.test(x.id)).slice(0,20).map(x=>({id:x.id,title:String(x.title||'').trim().slice(0,40)||'Discussion '+x.id.slice(1),name:String(x.name||'').trim().slice(0,40),gate:x.gate==='wa'?'wa':'',theme:x.theme==='butter'?'butter':'',...clean(x)}))};
   if(b)b.disabled=true;if(er)er.textContent='';
@@ -4141,7 +4149,7 @@ document.addEventListener('submit',e=>{if(e.target&&e.target.id==='fConc'){e.pre
 function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return;const L=$('#layer');
   const upd=async patch=>{const {error}=await S.be.sb.from('visit_chats').update(patch).eq('id',id);if(error)throw error;Object.assign(x,patch)};
   const fresh=()=>(S.conc.chats||[]).find(y=>y.id===id)||x;
-  const draw=(force)=>{const box=$('#ccMsgs');if(!box)return;const X=fresh();const sg=(X.msgs||[]).map(m=>m.at+':'+String(m.text||'').length+':'+(m.ed||0)).join(',');if(!force&&draw.done&&sg===draw.sg)return;draw.sg=sg;const near=box.scrollHeight-box.scrollTop-box.clientHeight<120;let lastDay='';
+  const draw=(force)=>{const box=$('#ccMsgs');if(!box)return;const X=fresh();const sg=(X.msgs||[]).map(m=>m.at+':'+String(m.text||'').length+':'+(m.ed||0)).join(',')+JSON.stringify(X.answers||{}).length;try{fiche()}catch(_){}if(!force&&draw.done&&sg===draw.sg)return;draw.sg=sg;const near=box.scrollHeight-box.scrollTop-box.clientHeight<120;let lastDay='';
     box.innerHTML=(X.msgs||[]).map((m,i)=>{const d=new Date(m.at),dk=d.toDateString();const sep=dk!==lastDay?`<span class="wa-day">${ibTime(m.at).includes(':')?"Aujourd'hui":ibTime(m.at)}</span>`:'';lastDay=dk;
       const ip=(String(m.text||'').match(IMG_RE)||[])[1],ap=(String(m.text||'').match(AUD_RE)||[])[1],vp=(String(m.text||'').match(VID_RE)||[])[1],tx=imgStrip(m.text).replace(/^📷 Photo envoyée$|^🎤 Message vocal \(\d+ s\)$|^🎬 Vidéo envoyée( \(\d+ s\))?$|^📷 Photo$|^🎬 Vidéo$|^🎤 Vocal$/,'');
       const sideA=z=>z.role==='user'?'in':'out',g=grpPos(X.msgs,i,sideA),sd=sideA(m),f=g.f||!!sep;
@@ -4155,7 +4163,7 @@ function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return
     <div class="wa-mode" role="group" aria-label="Qui répond ?"><button type="button" class="${ai?'on':''}" data-wx="ai">🤖 IA</button><button type="button" class="${ai?'':'on me'}" data-wx="me">👤 Moi</button></div>
     <button class="wa-ib wa-blk${X.blocked?' on':''}" data-wx="block" aria-label="${X.blocked?'Débloquer ce client':'Bloquer ce client'}" title="${X.blocked?'Débloquer':'Bloquer'}">⛔</button><button class="wa-ib" data-wx="menu" aria-label="Plus d'options">⋮</button>`};
   L.innerHTML=`<div class="wa-chat" role="dialog" aria-label="Conversation"><header class="wa-ch" id="waH">${head()}</header>
-   <div class="wa-mode-note" id="waN"></div><div class="wa-msgs" id="ccMsgs"></div>
+   <div class="wa-mode-note" id="waN"></div><div class="wa-fiche" id="waFi"></div><div class="wa-msgs" id="ccMsgs"></div>
    <div class="wa-ed" id="waEd" hidden><span>✏️</span><div><b>Modifier le message</b><small id="waEdT"></small></div><button type="button" data-wx="edx" aria-label="Annuler la modification">✕</button></div><form class="wa-in" id="waF"><button type="button" class="wa-att" data-wx="att" aria-label="Envoyer une photo ou une vidéo">＋</button><input type="file" id="ccFile" accept="image/*,video/*" class="fpick"><input id="ccTxt" maxlength="1200" placeholder="Écrire un message ou un lien" autocomplete="off"><button type="button" class="wa-mic" data-wx="rec" aria-label="Enregistrer un vocal">🎤</button><button id="ccSend" aria-label="Envoyer">${I.send}</button></form></div>`;
   const note=()=>{const n=$('#waN');if(n)n.innerHTML=fresh().ai!==false?"🤖 L'IA répond automatiquement. Touche <b>Moi</b> pour prendre la main.":"👤 Tu réponds toi-même. L'IA ne répond plus à cette personne."};
   let editing=null;const edOff=()=>{editing=null;const z=$('#waEd');if(z)z.hidden=true};
@@ -4179,7 +4187,10 @@ function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return
       try{const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});const ext=/mp4|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':'webm';const path=`${S.be.uid}/chat/${Date.now()}.${ext}`;
         const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:blob.type.split(';')[0],upsert:false});if(error)throw error;await pushAdm(`🎤 Vocal (${dur} s)\n[paud:${path}]`);toast('Vocal envoyé ✓')}catch(_){toast("Le vocal n'est pas parti")}};
     mr.start(250)};
-  S.conc.open={id,draw};ls.set('ibOpen',{id,t:Date.now()});draw();note();
+  const fiche=()=>{const z=$('#waFi');if(!z)return;const X=fresh(),A=X.answers&&typeof X.answers==='object'?X.answers:{};const o=dgObj(X.grp||'')||{};const Q=Array.isArray(o.ask)?o.ask:[];
+    const rows=Object.keys(A).filter(k=>A[k]).map(k=>{const q=A[k]&&A[k].q||Q[+k-1]||('Question '+k);return `<div><span>${esc(q)}</span><b>${esc(A[k].a||A[k])}</b></div>`});
+    z.innerHTML=Q.length||rows.length?`<details${rows.length?' open':''}><summary>📋 Fiche client · ${rows.length}/${Math.max(Q.length,rows.length)} réponse${rows.length>1?'s':''}</summary>${rows.join('')||'<p>Pas encore de réponse : l\'IA posera tes questions pendant la discussion.</p>'}</details>`:''};
+  S.conc.open={id,draw};setTimeout(fiche,0);ls.set('ibOpen',{id,t:Date.now()});draw();note();
   const close=()=>{S.conc.open=null;ls.set('ibOpen',null);L.innerHTML='';if(S.route.v==='inbox'){const l=$('#ibList');if(l)l.innerHTML=ibRows();else render()}};
   if(x.unread)upd({unread:false}).then(()=>{const l=$('#ibList');if(l)l.innerHTML=ibRows()}).catch(()=>{});
   const setMode=async ai=>{try{await upd({ai});$('#waH').innerHTML=head();note();toast(ai?"L'IA reprend cette discussion":'Tu as pris la main sur cette discussion')}catch(_){toast('Impossible pour le moment')}};
@@ -5682,4 +5693,10 @@ html:root[data-theme] body section.vs.vs-butter .vs-f>button#vsB,html:root[data-
 .grp-plist{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
 .grp-pick{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:12px}.grp-pick input{width:20px;height:20px;accent-color:#1B7C4F}.grp-pick div{flex:1}.grp-pick b{display:block;font-size:14.5px}.grp-pick small{font-size:12px;opacity:.7}
 .grp-mbg{position:fixed;inset:0;z-index:90}
-</style></body></html>
+</style><style id="ask-css">.ask-box{margin:16px 0 6px;padding:14px;border-radius:18px;background:var(--k-sf2,#092E1D);border:1px dashed var(--k-bd2,rgba(165,218,190,.25))}
+.ask-r{display:flex;align-items:center;gap:8px;margin-bottom:8px}.ask-r span{width:26px;height:26px;border-radius:50%;background:var(--k-sf,#051910);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.ask-r input{flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid var(--k-bd,rgba(165,218,190,.15));background:var(--k-sf,#051910);color:var(--k-tx,#EAF6EF);padding:0 12px;font-size:15px}
+.ask-r button{flex:none;width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:var(--k-mu,#8DB39F)}.ask-r button svg{width:18px;height:18px}
+.wa-fiche details{margin:6px 12px 2px;padding:10px 12px;border-radius:14px;background:var(--w-sf,#051910);border:1px solid var(--w-ln,rgba(165,218,190,.14));color:var(--w-tx,#EAF6EF);font-size:13.5px}
+.wa-fiche summary{font-weight:700;cursor:pointer}.wa-fiche details div{display:flex;flex-direction:column;padding:6px 0;border-top:1px solid var(--w-ln,rgba(165,218,190,.12))}
+.wa-fiche details div:first-of-type{margin-top:6px}.wa-fiche span{opacity:.7;font-size:12.5px}.wa-fiche b{font-size:14px}.wa-fiche p{margin:6px 0 0;opacity:.7}</style></body></html>
