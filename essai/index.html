@@ -334,6 +334,13 @@ html:root[data-theme] .sp-hero{background:linear-gradient(90deg,rgba(20,4,5,.72)
 .sp-full{width:100%}.sp-full .sp-caps{padding-bottom:2px}
 .sp-head{padding-right:34px!important}
 .sp-tt>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:24px!important}.sp-r{gap:6px!important}
+</style><style id="bell-css">
+.vs-bell{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);color:inherit;border:0;position:relative;margin-left:4px;animation:vsBellW 2.4s ease-in-out 1s 3}
+.vs-bell svg{width:20px;height:20px}.vs-bell[hidden]{display:none!important}
+.vs-bell::after{content:"";position:absolute;top:7px;right:8px;width:8px;height:8px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 2px var(--bg,#fff)}
+@keyframes vsBellW{0%,20%,100%{transform:rotate(0)}5%{transform:rotate(14deg)}10%{transform:rotate(-12deg)}15%{transform:rotate(8deg)}}
+html:root[data-theme] .vs-butter .vs-bell{background:#4B2E21!important;color:#F2E6B3!important}
+html:root[data-theme] .vs-butter .vs-bell svg{stroke:#F2E6B3}
 </style></head><body><div id="ksplash" class="wait" role="img" aria-label="Koris" title="Touchez pour passer">
 <style>
 #ksplash.ks-quick{animation:none!important;cursor:default}#ksplash.ks-quick .ks-stage>:not(.ks-main),#ksplash.ks-quick .ks-main>:not(.ks-logo){display:none!important}#ksplash.ks-quick .ks-logo,#ksplash.ks-quick .ks-logo *{animation:none!important;opacity:1!important;stroke-dashoffset:0!important}#ksplash.ks-quick .ks-logo{animation:ksQk .6s cubic-bezier(.2,.9,.3,1.2) both!important}@keyframes ksQk{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:none}}#ksplash{position:fixed;inset:0;z-index:99999;background:#020A06;display:grid;place-items:center;overflow:hidden;cursor:pointer;animation:ksOut .7s cubic-bezier(.7,0,.3,1) 10.4s forwards}
@@ -3683,13 +3690,10 @@ async function vsCall(body,ms){let err;for(let i=accIx;i<ACC_FNS.length;i++){
 const vsInApp=()=>/; wv\)|FBAN|FBAV|Instagram|WhatsApp/i.test(navigator.userAgent||'');
 let ACC_V=false;async function accV2(){if(!ACC_V){try{const c=await vsAcc({action:'config'});ACC_V=!!(c&&c.v>=2)}catch(_){return false}}return ACC_V}
 async function vsAcc(body,tok){const r=await fetch(ACC_FN,{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(tok||SB_KEY)},body:JSON.stringify(body)});if(!r.ok)throw new Error(r.status);return r.json()}
-function vsPushDraw(){const el=$('#vsPush');if(!el)return;const granted='Notification' in window&&Notification.permission==='granted';const on=granted&&ls.get('vsPush','')===VS.vid;
+function vsPushDraw(){const bt=$('#vsBell'),el=$('#vsPush');const granted='Notification' in window&&Notification.permission==='granted';const on=granted&&ls.get('vsPush','')===VS.vid;
   if(!on&&granted&&ls.get('vsPush','')&&VS.msgs&&VS.msgs.some(m=>m.role==='user')&&!VS.pushAuto){VS.pushAuto=1;vsPushOn(true)}
-  if(on){el.innerHTML='<span class="vp-ok">🔔 Vous serez prévenu(e) dès que l\'équipe répond</span>';return}
-  if(!VS.msgs||!VS.msgs.some(m=>m.role==='user')){el.innerHTML='';return}
-  if(VS.pushHint){el.innerHTML='<span class="vp-hint">Ce navigateur ne permet pas les notifications. Pour être prévenu(e), ouvrez cette page dans <b>Chrome</b> (ou Samsung Internet, Firefox) : touchez <b>⋮</b> puis « <b>Ouvrir dans Chrome</b> », ou copiez le lien.</span>';return}
-  el.innerHTML='<div class="vp-bar"><span>🔔 Être prévenu(e) quand l\'équipe répond</span><button type="button" id="vsPushB">Activer</button></div>';
-  const b=$('#vsPushB');if(b)b.onclick=vsPushOn}
+  if(bt){bt.hidden=on;bt.onclick=()=>vsPushOn()}
+  if(el){if(VS.pushHint&&!on){el.innerHTML='<span class="vp-hint">Ce navigateur ne permet pas les notifications. Pour être prévenu(e), ouvrez cette page dans <b>Chrome</b> : touchez <b>⋮</b> puis « <b>Ouvrir dans Chrome</b> ».</span>';clearTimeout(VS.hintT);VS.hintT=setTimeout(()=>{VS.pushHint=false;el.innerHTML=''},9000)}else el.innerHTML=''}}
 async function vsPushOn(quiet){const b=$('#vsPushB');
   if(!PUSH.ok()||vsInApp()){VS.pushHint=true;vsPushDraw();return}
   if(b){b.disabled=true;b.textContent='…'}
@@ -3822,7 +3826,7 @@ function vVisit(){vsInit();const p=me();
     <span class="vg-err" id="vsGe"></span>
     <button id="vsGb" ${vsOnlyName(String(VS.name||'').replace(/\s*\d+$/,''))?'':'disabled'}>Accéder à la messagerie</button></form>
     <small class="vg-foot">🔒 Pas besoin de compte · votre nom reste entre vous et l'équipe</small></div></section>`;
-  return `<section class="vs${thm}"><header class="vs-hd"><button class="icon-btn" data-go="${p?(isActive(p)?'feed':'pay'):'onboard'}" aria-label="Retour">${I.back}</button><span class="vs-av lg" id="vsAv">${vsLogo()}</span><div class="mid"><b id="vsNm">${esc(VS.cfg.name)}</b><small>En ligne · répond en quelques secondes</small></div><span class="vs-tag">Assistant IA</span></header>
+  return `<section class="vs${thm}"><header class="vs-hd"><button class="icon-btn" data-go="${p?(isActive(p)?'feed':'pay'):'onboard'}" aria-label="Retour">${I.back}</button><span class="vs-av lg" id="vsAv">${vsLogo()}</span><div class="mid"><b id="vsNm">${esc(VS.cfg.name)}</b><small>En ligne · répond en quelques secondes</small></div><button type="button" class="vs-bell" id="vsBell" hidden aria-label="Être prévenu(e) quand l\'équipe répond" title="Être prévenu(e) quand l\'équipe répond">${I.bell}</button><span class="vs-tag">Assistant IA</span></header>
   <div class="vs-m" id="vsM" aria-live="polite"></div><div class="vs-push" id="vsPush"></div><p class="vs-note">Vous discutez avec un assistant virtuel. L'équipe peut aussi vous répondre ici.</p>
   <div class="vs-plus" id="vsPlus" hidden><b>Envoyer</b><div class="g"><label for="vsP"><i>${I.image}</i>Photo</label><label for="vsV"><i>▶</i>Vidéo</label><label for="vsC"><i>${I.camera}</i>Caméra</label><button type="button" data-vslink="1"><i>🔗</i>Lien</button></div><small>Les photos et vidéos partent en haute qualité · vidéo jusqu'à 3 minutes (50 Mo)</small></div>
   <form class="vs-f" id="vsF"><button type="button" class="vs-ph" id="vsPlusB" aria-label="Envoyer une photo, une vidéo ou un lien">＋</button><input type="file" id="vsP" accept="image/*" class="fpick"><input type="file" id="vsV" accept="video/*" class="fpick"><input type="file" id="vsC" accept="image/*" capture="environment" class="fpick"><textarea id="vsT" rows="1" maxlength="1200" placeholder="Écrivez votre message…" aria-label="Votre message"></textarea><button id="vsB" aria-label="Enregistrer un vocal">${GKI.mic}</button><div class="vs-rec"><button type="button" class="vs-rx" data-vsrec="cancel" aria-label="Annuler le vocal">✕</button><span class="vs-dot"></span><b id="vsRecT">0:00</b><span class="vs-rl">Parlez… (1 min max)</span><button type="button" class="vs-rs" data-vsrec="send" aria-label="Envoyer le vocal">${I.send}</button></div></form></section>`}
