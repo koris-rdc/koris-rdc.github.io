@@ -23,6 +23,16 @@ import android.os.Vibrator
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -72,6 +82,13 @@ class BubbleService : Service() {
     private var lastAt = 0L
     private var lastId = ""
     private var running = false
+    private var panel: FrameLayout? = null
+    private var dim: View? = null
+    private var web: WebView? = null
+    private var webD = ""
+    private var expanded = false
+    private var savedX = 0
+    private var savedY = 0
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()
     private val prefs get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -103,12 +120,15 @@ class BubbleService : Service() {
         if (!prefs.getBoolean("on", false) || !Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         if (bubble == null) showBubble() else setIcon()
         if (!running) { running = true; main.post(poll) }
+        if (intent?.action == "expand") main.post { expand(intent.getStringExtra("id") ?: "") }
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
         main.removeCallbacksAndMessages(null)
+        collapse(false)
+        web?.destroy(); web = null
         bubble?.let { runCatching { wm.removeView(it) } }
         closeZone?.let { runCatching { wm.removeView(it) } }
         bubble = null; closeZone = null
@@ -187,7 +207,7 @@ class BubbleService : Service() {
                 MotionEvent.ACTION_DOWN -> { sx = lp.x; sy = lp.y; tx = e.rawX; ty = e.rawY; moved = false; img.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start() }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - tx; val dy = e.rawY - ty
-                    if (!moved && (abs(dx) > dp(8f) || abs(dy) > dp(8f))) { moved = true; cz.visibility = View.VISIBLE }
+                    if (!moved && !expanded && (abs(dx) > dp(8f) || abs(dy) > dp(8f))) { moved = true; cz.visibility = View.VISIBLE }
                     if (moved) {
                         lp.x = sx + dx.toInt(); lp.y = sy + dy.toInt()
                         runCatching { wm.updateViewLayout(f, lp) }
@@ -197,7 +217,7 @@ class BubbleService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     img.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
                     cz.visibility = View.GONE
-                    if (!moved) { if (e.actionMasked == MotionEvent.ACTION_UP) open() }
+                    if (!moved) { if (e.actionMasked == MotionEvent.ACTION_UP) { if (expanded) collapse(true) else expand(if (lastN > 0) lastId else "") } }
                     else if (overClose()) { prefs.edit().putBoolean("on", false).apply(); stopSelf() }
                     else snap()
                 }
@@ -224,24 +244,134 @@ class BubbleService : Service() {
         prefs.edit().putInt("x", target).putInt("y", lp.y).apply()
     }
 
-    fun applyVisible() { bubble?.visibility = if (appVisible) View.GONE else View.VISIBLE }
+    // ---------- Fenêtre de discussion flottante (s'ouvre en touchant la bulle) ----------
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun webView(): WebView {
+        web?.let { return it }
+        val w = WebView(this)
+        w.setBackgroundColor(Color.WHITE)
+        with(w.settings) {
+            javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false; allowFileAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; setSupportZoom(false)
+            userAgentString = "$userAgentString KorisApp/1.1 (Android natif) KorisBulle"
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.host == "koris-rdc.github.io" || (u.host ?: "").endsWith(".supabase.co")) return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); collapse(true) } catch (_: Exception) { }
+                return true
+            }
+        }
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val ok = request.resources.filter {
+                    (it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) ||
+                    (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE && checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                }
+                if (ok.isEmpty()) request.deny() else request.grant(ok.toTypedArray())
+            }
+        }
+        web = w
+        return w
+    }
+
+    private fun expand(id: String) {
+        if (bubble == null) return
+        if (expanded) { if (id.isNotEmpty()) web?.loadUrl(url(id)); return }
+        expanded = true
+        val dm = resources.displayMetrics
+        val box = lp.width
+        savedX = lp.x; savedY = lp.y
+        val top = dp(28f)
+
+        // Fond assombri : toucher en dehors referme la fenêtre
+        val dv = View(this).apply { setBackgroundColor(Color.parseColor("#66000000")); setOnClickListener { collapse(true) } }
+        val dlp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
+
+        // Fenêtre de discussion
+        val d = prefs.getString("d", "*") ?: "*"
+        val w = webView()
+        if (webD != d || id.isNotEmpty() || w.url == null) { w.loadUrl(url(id)); webD = d }
+        else w.evaluateJavascript("try{concLoad&&concLoad().then(()=>{if(S.route.v==='inbox')render()})}catch(e){}", null)
+        val card = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_UP) { val v = web; if (v != null && v.canGoBack()) v.goBack() else collapse(true) }
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }
+        card.background = GradientDrawable().apply { cornerRadius = dp(22f).toFloat(); setColor(Color.WHITE) }
+        card.clipToOutline = true
+        card.elevation = dp(12f).toFloat()
+        (w.parent as? ViewGroup)?.removeView(w)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14f), 0, dp(6f), 0)
+            setBackgroundColor(if (d == "d3") Color.parseColor("#F2E6B3") else if (d == "d2") Color.parseColor("#4B2E21") else Color.parseColor("#0C4029"))
+        }
+        val fg = if (d == "d3") Color.parseColor("#4B2E21") else if (d == "d2") Color.parseColor("#F2E6B3") else Color.WHITE
+        bar.addView(TextView(this).apply { text = "💬 " + (prefs.getString("label", "Messagerie") ?: "Messagerie"); setTextColor(fg); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1 },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(TextView(this).apply { text = "↗ Appli"; setTextColor(fg); textSize = 13f; setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+            setOnClickListener { collapse(true); startActivity(Intent(this@BubbleService, MainActivity::class.java).setData(Uri.parse(url(""))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } })
+        bar.addView(TextView(this).apply { text = "—"; setTextColor(fg); textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setPadding(dp(12f), dp(4f), dp(12f), dp(8f)); setOnClickListener { collapse(true) } })
+        col.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f)))
+        col.addView(w, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        card.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val plp = WindowManager.LayoutParams(dm.widthPixels - dp(16f), dm.heightPixels - (top + box + dp(6f)) - dp(12f), overlayType(),
+            WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = top + box + dp(4f)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        runCatching { wm.addView(dv, dlp) }
+        runCatching { wm.addView(card, plp) }
+        dim = dv; panel = card
+        card.alpha = 0f; card.translationY = -dp(20f).toFloat()
+        card.animate().alpha(1f).translationY(0f).setDuration(180).start()
+
+        // La bulle se place en haut à droite, au-dessus de la fenêtre
+        bubble?.let { b ->
+            runCatching { wm.removeView(b) }
+            lp.x = dm.widthPixels - box - dp(6f); lp.y = top
+            runCatching { wm.addView(b, lp) }
+        }
+        w.requestFocus()
+    }
+
+    private fun collapse(animate: Boolean) {
+        if (!expanded) return
+        expanded = false
+        val p = panel; val dv = dim
+        panel = null; dim = null
+        val remove = {
+            p?.let { (web?.parent as? ViewGroup)?.removeView(web); runCatching { wm.removeView(it) } }
+            dv?.let { runCatching { wm.removeView(it) } }
+        }
+        if (animate && p != null) p.animate().alpha(0f).translationY(-dp(16f).toFloat()).setDuration(140).withEndAction { remove() }.start() else remove()
+        bubble?.let { b -> lp.x = savedX; lp.y = savedY; runCatching { wm.updateViewLayout(b, lp) } }
+    }
+
+    fun applyVisible() { if (appVisible) collapse(false); bubble?.visibility = if (appVisible) View.GONE else View.VISIBLE }
 
     private fun url(id: String): String {
         val d = prefs.getString("d", "*") ?: "*"
-        return "https://koris-rdc.github.io/?inbox" + (if (id.isNotEmpty()) "=$id" else "") + "&d=" + Uri.encode(d)
+        return "https://koris-rdc.github.io/?inbox" + (if (id.isNotEmpty()) "=$id" else "") + "&d=" + Uri.encode(d) + "&bulle=1"
     }
 
     private fun openIntent(id: String): PendingIntent {
-        val i = Intent(this, MainActivity::class.java).setData(Uri.parse(url(id)))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return PendingIntent.getActivity(this, id.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
-
-    private fun open() {
-        val id = if (lastN > 0) lastId else ""
-        val i = Intent(this, MainActivity::class.java).setData(Uri.parse(url(id)))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        startActivity(i)
+        val i = Intent(this, BubbleService::class.java).setAction("expand").putExtra("id", id)
+        val fl = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return if (Build.VERSION.SDK_INT >= 26) PendingIntent.getForegroundService(this, id.hashCode(), i, fl) else PendingIntent.getService(this, id.hashCode(), i, fl)
     }
 
     private val poll: Runnable = object : Runnable {
