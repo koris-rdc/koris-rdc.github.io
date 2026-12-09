@@ -8,7 +8,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.webkit.JavascriptInterface
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -68,6 +71,46 @@ class MainActivity : ComponentActivity() {
         cb.invoke(origin, r.values.any { it }, false)
     }
 
+    private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+    private var bubbleWaitPerm = false
+
+    /** Pont entre la page Koris et l'appli : bulle flottante de la messagerie */
+    inner class Native {
+        @JavascriptInterface fun version(): String = "1.1"
+        @JavascriptInterface fun bubbleState(): String {
+            val p = getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+            return org.json.JSONObject().put("on", p.getBoolean("on", false)).put("d", p.getString("d", "*"))
+                .put("label", p.getString("label", "")).put("overlay", Settings.canDrawOverlays(this@MainActivity)).toString()
+        }
+        @JavascriptInterface fun bubbleOn(d: String, key: String, label: String): String {
+            if (key.length < 24) return "key"
+            getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE).edit()
+                .putBoolean("on", true).putString("d", d).putString("key", key).putString("label", label).apply()
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                if (Settings.canDrawOverlays(this@MainActivity)) { BubbleService.stop(this@MainActivity); BubbleService.start(this@MainActivity) }
+                else {
+                    bubbleWaitPerm = true
+                    try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) { }
+                }
+            }
+            return if (Settings.canDrawOverlays(this@MainActivity)) "ok" else "perm"
+        }
+        @JavascriptInterface fun bubbleOff() {
+            getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE).edit().putBoolean("on", false).apply()
+            runOnUiThread { BubbleService.stop(this@MainActivity) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BubbleService.appVisible = true
+        BubbleService.refresh()
+        val p = getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+        if (p.getBoolean("on", false) && Settings.canDrawOverlays(this)) { try { BubbleService.start(this) } catch (_: Exception) { } }
+        if (bubbleWaitPerm) { bubbleWaitPerm = false; if (::web.isInitialized) web.evaluateJavascript("window.korisBubbleChanged&&korisBubbleChanged()", null) }
+    }
+
     private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -92,8 +135,9 @@ class MainActivity : ComponentActivity() {
             loadWithOverviewMode = true
             useWideViewPort = true
             setSupportZoom(false)
-            userAgentString = "$userAgentString KorisApp/1.0 (Android natif)"
+            userAgentString = "$userAgentString KorisApp/1.1 (Android natif)"
         }
+        web.addJavascriptInterface(Native(), "KorisNative")
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
 
@@ -200,5 +244,10 @@ class MainActivity : ComponentActivity() {
         web.saveState(outState)
     }
 
-    override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
+    override fun onPause() {
+        super.onPause()
+        BubbleService.appVisible = false
+        BubbleService.refresh()
+        CookieManager.getInstance().flush()
+    }
 }
