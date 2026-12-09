@@ -50,8 +50,8 @@ Deno.serve(async (req) => {
     let cfg: any = pick(/^d\d{1,3}$/.test(String(body.grp || "")) ? String(body.grp) : "");
     let pub: any = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || ""), gate: cfg.gate || "", theme: cfg.theme || "" };
 
-    // Bulle flottante de l'appli Android : compte les messages non lus (clé secrète de l'admin, stockée hachée)
-    if (action === "bubble") {
+    // Bulle flottante de l'appli Android : mini-messagerie de l'admin, protégée par sa clé secrète (stockée hachée)
+    if (action === "bubble" || action.startsWith("b_")) {
       const key = String(body.key || "");
       if (key.length < 24) return json({ error: "clé invalide" }, 400);
       const hb = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
@@ -60,12 +60,49 @@ Deno.serve(async (req) => {
       if (!k) return json({ error: "clé inconnue" }, 403);
       const d = String(body.d || "*");
       const scope = (q: any) => d === "1" ? q.or("grp.is.null,grp.eq.") : (/^d\d{1,3}$/.test(d) ? q.eq("grp", d) : q);
-      const { count } = await scope(sb.from("visit_chats").select("id", { count: "exact", head: true }).eq("unread", true));
-      const { data: last } = await scope(sb.from("visit_chats").select("id,name,msgs,updated_at").eq("unread", true)).order("updated_at", { ascending: false }).limit(1);
-      const L: any = (last || [])[0];
-      let text = "";
-      if (L) { const um = (Array.isArray(L.msgs) ? L.msgs : []).filter((m: any) => m && m.role === "user").pop(); text = String(um?.text || "").replace(/\[(?:p?img|p?vid|p?aud):[^\]]*\]/g, "").trim().slice(0, 90) || "📎 Nouveau message"; }
-      return json({ n: count || 0, id: L?.id || "", name: L ? String(L.name || "Client") : "", text, at: L ? Date.parse(L.updated_at) || 0 : 0 });
+      const clean = (t: string) => { const s0 = String(t || ""); const tag = /\[(?:p?img):/.test(s0) ? "📷 Photo" : /\[(?:p?vid):/.test(s0) ? "🎬 Vidéo" : /\[(?:p?aud):/.test(s0) ? "🎤 Vocal" : ""; const x = s0.replace(/\n?\[(?:p?img|p?vid|p?aud):[^\]]*\]/g, "").trim(); return (x || tag || "Message").slice(0, 120); };
+      if (action === "bubble") {
+        const { count } = await scope(sb.from("visit_chats").select("id", { count: "exact", head: true }).eq("unread", true));
+        const { data: last } = await scope(sb.from("visit_chats").select("id,name,msgs,updated_at").eq("unread", true)).order("updated_at", { ascending: false }).limit(1);
+        const L: any = (last || [])[0];
+        let text = "";
+        if (L) { const um = (Array.isArray(L.msgs) ? L.msgs : []).filter((m: any) => m && m.role === "user").pop(); text = clean(um?.text || "").slice(0, 90); }
+        return json({ n: count || 0, id: L?.id || "", name: L ? String(L.name || "Client") : "", text, at: L ? Date.parse(L.updated_at) || 0 : 0 });
+      }
+      if (action === "b_list") {
+        const { data: rows } = await scope(sb.from("visit_chats").select("id,name,phone,grp,unread,ai,blocked,updated_at,msgs")).order("updated_at", { ascending: false }).limit(80);
+        const gname = (g: string) => { const G = groups.find((x: any) => x && x.id === g); return G ? String(G.title || G.name || g) : String(root.title || "Discussion 1"); };
+        return json({ chats: (rows || []).map((r: any) => { const ms = Array.isArray(r.msgs) ? r.msgs : []; const lm = ms[ms.length - 1]; return { id: r.id, name: r.name || "", phone: r.phone || "", g: gname(r.grp || ""), unread: !!r.unread, ai: r.ai !== false, blocked: !!r.blocked, at: Date.parse(r.updated_at) || 0, last: lm ? { role: lm.role, text: clean(lm.text) } : null }; }) });
+      }
+      const id = String(body.id || "");
+      if (!UUID.test(id)) return json({ error: "discussion invalide" }, 400);
+      const { data: r } = await sb.from("visit_chats").select("*").eq("id", id).maybeSingle();
+      if (!r) return json({ error: "discussion introuvable" }, 404);
+      if (action === "b_chat") {
+        const msgs = (Array.isArray(r.msgs) ? r.msgs : []).slice(-150);
+        const paths = new Set<string>();
+        for (const m of msgs) { const t = String(m?.text || ""); for (const re of [IMG, AUD, VID]) { const p = (t.match(re) || [])[1]; if (p) paths.add(p); } }
+        const urls: any = {};
+        if (paths.size) { const { data: su } = await sb.storage.from("visites").createSignedUrls([...paths], 3600); for (const x of su || []) if (x.path && x.signedUrl) urls[x.path] = x.signedUrl; }
+        if (r.unread) await sb.from("visit_chats").update({ unread: false }).eq("id", id);
+        return json({ id, name: r.name || "", phone: r.phone || "", ai: r.ai !== false, blocked: !!r.blocked, answers: r.answers || {}, msgs: msgs.map((m: any) => ({ role: m.role, text: m.text, at: m.at, ...(m.ed ? { ed: m.ed } : {}) })), urls });
+      }
+      if (action === "b_send") {
+        const text = String(body.text || "").trim().slice(0, 2000);
+        if (!text) return json({ error: "message vide" }, 400);
+        const at = Date.now();
+        const msgs = [...(Array.isArray(r.msgs) ? r.msgs : []), { role: "admin", text, at }].slice(-200);
+        const { error } = await sb.from("visit_chats").update({ msgs, unread: false, updated_at: new Date().toISOString() }).eq("id", id);
+        if (error) return json({ error: "envoi impossible" }, 500);
+        await notifyVisitor(sb, id, text, String(r.grp || ""));
+        return json({ ok: true, at });
+      }
+      if (action === "b_ai") {
+        const ai = !!body.ai;
+        await sb.from("visit_chats").update({ ai }).eq("id", id);
+        return json({ ok: true, ai });
+      }
+      return json({ error: "action inconnue" }, 400);
     }
 
     if (action === "config") return json({ ...pub, v: 2 });
