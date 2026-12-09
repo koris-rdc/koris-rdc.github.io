@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
             loadWithOverviewMode = true
             useWideViewPort = true
             setSupportZoom(false)
-            userAgentString = "$userAgentString KorisApp/1.1 (Android natif)"
+            userAgentString = "$userAgentString KorisApp/1.3 (Android natif)"
         }
         web.addJavascriptInterface(Native(), "KorisNative")
         CookieManager.getInstance().setAcceptCookie(true)

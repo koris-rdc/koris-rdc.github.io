@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="robots" content="noindex,nofollow">
+<title>Bulle — Messagerie Koris</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--bg:#F6F7F6;--card:#fff;--tx:#0E1A14;--mu:#6B7A72;--acc:#1B7C4F;--acc2:#0C4029;--in:#fff;--out:#DDF3E6;--line:rgba(0,0,0,.07);--on:#fff}
+html.butter{--bg:#FBF6E4;--card:#fff;--tx:#3A2218;--mu:#8A6E5E;--acc:#4B2E21;--acc2:#2D1A12;--in:#fff;--out:#F2E6B3;--line:rgba(75,46,33,.1);--on:#F2E6B3}
+html.choco{--bg:#F7F1EC;--acc:#4B2E21;--acc2:#2D1A12;--out:#EAD9C9;--on:#F2E6B3}
+html,body{height:100%}
+body{font:15px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--tx);overflow:hidden}
+.v{position:absolute;inset:0;display:flex;flex-direction:column}
+.v[hidden]{display:none}
+/* Liste */
+.top{display:flex;align-items:center;gap:8px;padding:10px 12px 8px}
+.top input{flex:1;height:40px;border:0;border-radius:12px;background:var(--card);padding:0 14px;font:inherit;color:inherit;box-shadow:0 1px 0 var(--line)}
+.top button{width:40px;height:40px;border:0;border-radius:12px;background:var(--card);font-size:18px;color:var(--acc)}
+.list{flex:1;overflow-y:auto;padding:0 8px 16px}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 8px;border:0;background:none;text-align:left;font:inherit;color:inherit;border-bottom:1px solid var(--line)}
+.av{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;color:#fff;background:var(--acc)}
+.row .mid{flex:1;min-width:0}
+.row .l1{display:flex;align-items:center;gap:6px}
+.row b{font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{flex:none;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--out);color:var(--acc)}
+.row small{display:block;color:var(--mu);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .rt{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-size:11.5px;color:var(--mu)}
+.row.un b,.row.un small{color:var(--tx);font-weight:700}.row.un .rt{color:var(--acc);font-weight:700}
+.dot{min-width:20px;height:20px;border-radius:10px;background:var(--acc);color:var(--on);font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 5px}
+.empty{padding:48px 20px;text-align:center;color:var(--mu)}
+/* Discussion */
+.ch{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--card);box-shadow:0 1px 0 var(--line)}
+.ch .bk{width:38px;height:38px;border:0;border-radius:50%;background:none;font-size:22px;color:var(--acc)}
+.ch .who{flex:1;min-width:0}
+.ch .who b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph{border:0;background:var(--out);color:var(--acc);font:700 13px system-ui;padding:3px 9px;border-radius:99px;margin-top:2px;font-variant-numeric:tabular-nums}
+.mode{display:flex;background:var(--bg);border-radius:99px;padding:3px;flex:none}
+.mode button{border:0;background:none;font:700 12.5px system-ui;padding:6px 10px;border-radius:99px;color:var(--mu)}
+.mode button.on{background:var(--acc);color:var(--on)}
+.note{font-size:12.5px;text-align:center;color:var(--mu);padding:6px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.msgs{flex:1;overflow-y:auto;padding:10px 10px 6px;display:flex;flex-direction:column;gap:4px}
+.m{max-width:82%;padding:7px 11px 5px;border-radius:16px;background:var(--in);align-self:flex-start;box-shadow:0 1px 0 var(--line);word-wrap:break-word;white-space:pre-wrap}
+.m.o{align-self:flex-end;background:var(--out)}
+.m em{display:block;font-style:normal;font-size:11px;font-weight:800;color:var(--acc);margin-bottom:1px}
+.m time{display:block;text-align:right;font-size:10.5px;color:var(--mu);margin-top:2px}
+.m img,.m video{display:block;max-width:100%;max-height:260px;border-radius:10px;margin:2px 0}
+.m audio{display:block;width:230px;max-width:100%;margin:2px 0}
+.m a{color:var(--acc)}
+.day{align-self:center;font-size:11.5px;color:var(--mu);background:var(--card);padding:2px 10px;border-radius:99px;margin:6px 0}
+.cmp{display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
+.cmp textarea{flex:1;min-height:44px;max-height:130px;resize:none;border:0;border-radius:22px;background:var(--card);padding:11px 16px;font:inherit;color:inherit;box-shadow:0 1px 0 var(--line)}
+.cmp button{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--acc);color:var(--on);font-size:19px}
+.cmp button:disabled{opacity:.5}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111;color:#fff;padding:9px 16px;border-radius:99px;font-size:13.5px;z-index:9;max-width:90%;text-align:center}
+.err{padding:40px 22px;text-align:center;color:var(--mu)}
+.err b{display:block;color:var(--tx);font-size:17px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<section class="v" id="vList">
+  <div class="top"><input id="q" placeholder="Rechercher un client" autocomplete="off"><button id="rf" aria-label="Actualiser">↻</button></div>
+  <div class="list" id="list"><div class="empty">Chargement…</div></div>
+</section>
+<section class="v" id="vChat" hidden>
+  <header class="ch"><button class="bk" id="bk" aria-label="Retour">←</button><div class="who"><b id="cn"></b><div id="cp"></div></div>
+    <div class="mode" role="group" aria-label="Qui répond ?"><button id="mAi">🤖 IA</button><button id="mMe">👤 Moi</button></div></header>
+  <div class="note" id="note"></div>
+  <div class="msgs" id="msgs"></div>
+  <form class="cmp" id="f"><textarea id="t" rows="1" placeholder="Écrire une réponse…" maxlength="2000"></textarea><button id="sd" aria-label="Envoyer">➤</button></form>
+</section>
+<script>
+(function(){
+const FN='https://eebqtggnmuzfrwgunpsa.supabase.co/functions/v1/accueil';
+const PUB='https://eebqtggnmuzfrwgunpsa.supabase.co/storage/v1/object/public/media/';
+const Q=new URLSearchParams(location.search),D=Q.get('d')||'*';
+if(D==='d3')document.documentElement.classList.add('butter');else if(D==='d2')document.documentElement.classList.add('choco');
+let KEY='';try{KEY=window.KorisBulle?KorisBulle.key():''}catch(_){}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)};
+async function api(action,extra){const r=await fetch(FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action,key:KEY,d:D},extra||{}))});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('erreur '+r.status));return j}
+const hm=t=>{const d=new Date(t),n=new Date();return d.toDateString()===n.toDateString()?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
+const ini=n=>((String(n||'').replace(/[^A-Za-zÀ-ÖØ-öø-ÿ ]/g,'').trim()[0])||'•').toUpperCase();
+const phFmt=p=>{const d=String(p||'').replace(/[^\d+]/g,'');const m=d.match(/^\+?(243)(\d{3})(\d{3})(\d{3})$/);return m?`+${m[1]} ${m[2]} ${m[3]} ${m[4]}`:String(p||'')};
+const linkify=s=>s.replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
+if(!KEY){$('#list').innerHTML='<div class="err"><b>Bulle non activée</b>Ouvre l\'appli Koris → Messagerie → « 💬 Bulle flottante » et choisis ta discussion.</div>';return}
+
+/* ---------- Liste ---------- */
+let chats=[],cur=null,curData=null,lt=null,ct=null,sending=false;
+function drawList(){const q=$('#q').value.trim().toLowerCase();const L=chats.filter(c=>!q||(c.name+' '+c.phone).toLowerCase().includes(q));
+  $('#list').innerHTML=L.length?L.map(c=>`<button class="row${c.unread?' un':''}" data-id="${esc(c.id)}"><span class="av">${esc(ini(c.name))}</span><span class="mid"><span class="l1"><b>${esc(c.name||c.phone||'Client')}</b>${D==='*'?`<span class="tag">${esc(c.g)}</span>`:''}</span><small>${c.last?(c.last.role==='user'?'':c.last.role==='ai'?'🤖 ':'Toi : ')+esc(c.last.text):''}</small></span><span class="rt">${c.at?hm(c.at):''}${c.unread?'<span class="dot">1</span>':''}</span></button>`).join(''):'<div class="empty">Aucune discussion pour l\'instant.<br>Les nouveaux messages de tes clients apparaîtront ici.</div>'}
+async function loadList(){try{const j=await api('b_list');chats=j.chats||[];if(!cur)drawList()}catch(e){if(/clé/.test(e.message))$('#list').innerHTML='<div class="err"><b>Bulle à réactiver</b>Ouvre l\'appli Koris → Messagerie → « 💬 Bulle flottante » et choisis à nouveau ta discussion.</div>';else if(!chats.length)$('#list').innerHTML='<div class="err"><b>Pas de connexion</b>Vérifie ton internet, puis touche ↻.</div>'}}
+$('#list').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)openChat(b.dataset.id,true)});
+$('#q').addEventListener('input',drawList);$('#rf').onclick=()=>{loadList();toast('Actualisé')};
+
+/* ---------- Discussion ---------- */
+function media(t,urls){const s=String(t||'');let h='';
+  const g=re=>(s.match(re)||[])[1];
+  const vi=g(/\[img:([\w\-\/.]+)\]/),va=g(/\[aud:([\w\-\/.]+)\]/),vv=g(/\[vid:([\w\-\/.]+)\]/),pi=g(/\[pimg:([\w\-\/.]+)\]/),pv=g(/\[pvid:([\w\-\/.]+)\]/),pa=g(/\[paud:([\w\-\/.]+)\]/);
+  if(vi&&urls[vi])h+=`<a href="${esc(urls[vi])}" target="_blank"><img src="${esc(urls[vi])}" alt="Photo"></a>`;
+  if(vv&&urls[vv])h+=`<video src="${esc(urls[vv])}" controls playsinline preload="metadata"></video>`;
+  if(va&&urls[va])h+=`<audio src="${esc(urls[va])}" controls preload="metadata"></audio>`;
+  if(pi)h+=`<img src="${esc(PUB+pi)}" alt="Photo" loading="lazy">`;if(pv)h+=`<video src="${esc(PUB+pv)}" controls playsinline preload="metadata"></video>`;if(pa)h+=`<audio src="${esc(PUB+pa)}" controls preload="metadata"></audio>`;
+  const tx=s.replace(/\n?\[(?:p?img|p?vid|p?aud|img|vid|aud):[^\]]*\]/g,'').replace(/^📷 Photo envoyée$|^🎤 Message vocal \(\d+ s\)$|^🎬 Vidéo envoyée( \(\d+ s\))?$|^📷 Photo$|^🎬 Vidéo$|^🎤 Vocal$/,'').trim();
+  return h+(tx?`<span>${linkify(esc(tx))}</span>`:'')}
+let sig='';
+function drawChat(force){const c=curData;if(!c)return;$('#cn').textContent=c.name||phFmt(c.phone)||'Client';
+  $('#cp').innerHTML=c.phone?`<button class="ph" id="ph">📞 ${esc(phFmt(c.phone))} ⧉</button>`:'';
+  $('#mAi').classList.toggle('on',c.ai);$('#mMe').classList.toggle('on',!c.ai);
+  $('#note').textContent=c.ai?'🤖 L\'IA répond automatiquement. Touche « Moi » pour prendre la main.':'👤 C\'est toi qui réponds à ce client.';
+  const s=c.msgs.map(m=>m.at+':'+String(m.text||'').length).join(',');if(!force&&s===sig)return;sig=s;
+  const box=$('#msgs'),near=box.scrollHeight-box.scrollTop-box.clientHeight<140;let day='';
+  box.innerHTML=c.msgs.map(m=>{const d=new Date(m.at).toDateString();const sep=d!==day?`<span class="day">${hm(m.at).includes(':')?'Aujourd\'hui':hm(m.at)}</span>`:'';day=d;const o=m.role!=='user';
+    return sep+`<div class="m${o?' o':''}">${o?`<em>${m.role==='ai'?'🤖 IA':'Toi'}</em>`:''}${media(m.text,c.urls||{})}<time>${new Date(m.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${o?' ✓✓':''}</time></div>`}).join('')||'<div class="empty">Aucun message</div>';
+  if(near||force)box.scrollTop=box.scrollHeight}
+async function loadChat(force){if(!cur)return;try{const j=await api('b_chat',{id:cur});if(j.id!==cur)return;const keep=curData&&curData.urls;curData=j;if(keep)curData.urls=Object.assign({},keep,j.urls||{});drawChat(force)}catch(e){toast('Discussion introuvable');back()}}
+function openChat(id,push){cur=id;curData=null;sig='';$('#msgs').innerHTML='<div class="empty">Chargement…</div>';$('#cn').textContent=(chats.find(c=>c.id===id)||{}).name||'…';$('#cp').innerHTML='';
+  $('#vList').hidden=true;$('#vChat').hidden=false;if(push)history.pushState({c:id},'');loadChat(true);clearInterval(ct);ct=setInterval(()=>{if(!document.hidden)loadChat(false)},4000)}
+function back(){cur=null;curData=null;clearInterval(ct);$('#vChat').hidden=true;$('#vList').hidden=false;loadList()}
+window.addEventListener('popstate',()=>{if(cur)back()});
+$('#bk').onclick=()=>history.back();
+document.addEventListener('click',async e=>{if(e.target.id==='ph'&&curData){try{await navigator.clipboard.writeText(curData.phone);toast('Numéro copié ✓')}catch(_){const a=document.createElement('textarea');a.value=curData.phone;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();toast('Numéro copié ✓')}}});
+async function setAi(v){if(!curData||curData.ai===v)return;curData.ai=v;drawChat(true);try{await api('b_ai',{id:cur,ai:v});toast(v?'🤖 L\'IA répond à ce client':'👤 Tu réponds toi-même')}catch(_){toast('Impossible pour le moment')}}
+$('#mAi').onclick=()=>setAi(true);$('#mMe').onclick=()=>setAi(false);
+const T=$('#t');T.addEventListener('input',()=>{T.style.height='auto';T.style.height=Math.min(T.scrollHeight,130)+'px'});
+$('#f').onsubmit=async e=>{e.preventDefault();const text=T.value.trim();if(!text||sending||!cur)return;sending=true;$('#sd').disabled=true;
+  const at=Date.now();curData.msgs.push({role:'admin',text,at});T.value='';T.style.height='';drawChat(true);
+  try{await api('b_send',{id:cur,text})}catch(_){toast('Message non envoyé, réessaie');T.value=text;curData.msgs=curData.msgs.filter(m=>m.at!==at);drawChat(true)}
+  sending=false;$('#sd').disabled=false;loadChat(false)};
+T.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!('ontouchstart' in window)){e.preventDefault();$('#f').requestSubmit()}});
+
+/* ---------- Démarrage ---------- */
+loadList().then(()=>{const id=Q.get('id');if(id){history.replaceState({},'',location.pathname+'?d='+encodeURIComponent(D));openChat(id,true)}});
+lt=setInterval(()=>{if(!document.hidden&&!cur)loadList()},10000);
+window.bulleRefresh=id=>{if(id&&id!==cur)openChat(id,true);else if(cur)loadChat(false);else loadList()};
+})();
+</script>
+</body>
+</html>

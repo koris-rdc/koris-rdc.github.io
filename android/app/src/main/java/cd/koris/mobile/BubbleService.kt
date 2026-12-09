@@ -255,9 +255,10 @@ class BubbleService : Service() {
             javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false; allowFileAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; setSupportZoom(false)
-            userAgentString = "$userAgentString KorisApp/1.1 (Android natif) KorisBulle"
+            userAgentString = "$userAgentString KorisApp/1.3 (Android natif) KorisBulle"
         }
         CookieManager.getInstance().setAcceptCookie(true)
+        w.addJavascriptInterface(BulleJs(), "KorisBulle")
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
@@ -279,9 +280,19 @@ class BubbleService : Service() {
         return w
     }
 
+    /** Mini-messagerie de la bulle : n'a pas besoin de connexion, elle utilise la clé secrète de la bulle */
+    private fun bulleUrl(id: String): String {
+        val d = prefs.getString("d", "*") ?: "*"
+        return "https://koris-rdc.github.io/bulle/?d=" + Uri.encode(d) + (if (id.isNotEmpty()) "&id=" + Uri.encode(id) else "") + "&v=" + System.currentTimeMillis() / 600000
+    }
+
+    inner class BulleJs {
+        @android.webkit.JavascriptInterface fun key(): String = prefs.getString("key", "") ?: ""
+    }
+
     private fun expand(id: String) {
         if (bubble == null) return
-        if (expanded) { if (id.isNotEmpty()) web?.loadUrl(url(id)); return }
+        if (expanded) { if (id.isNotEmpty()) web?.evaluateJavascript("window.bulleRefresh&&bulleRefresh('" + id.replace("'", "") + "')", null); return }
         expanded = true
         val dm = resources.displayMetrics
         val box = lp.width
@@ -296,8 +307,8 @@ class BubbleService : Service() {
         // Fenêtre de discussion
         val d = prefs.getString("d", "*") ?: "*"
         val w = webView()
-        if (webD != d || id.isNotEmpty() || w.url == null) { w.loadUrl(url(id)); webD = d }
-        else w.evaluateJavascript("try{concLoad&&concLoad().then(()=>{if(S.route.v==='inbox')render()})}catch(e){}", null)
+        if (webD != d || w.url == null) { w.loadUrl(bulleUrl(id)); webD = d }
+        else w.evaluateJavascript("window.bulleRefresh&&bulleRefresh('" + id.replace("'", "") + "')", null)
         val card = object : FrameLayout(this) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -365,7 +376,7 @@ class BubbleService : Service() {
 
     private fun url(id: String): String {
         val d = prefs.getString("d", "*") ?: "*"
-        return "https://koris-rdc.github.io/?inbox" + (if (id.isNotEmpty()) "=$id" else "") + "&d=" + Uri.encode(d) + "&bulle=1"
+        return "https://koris-rdc.github.io/?inbox" + (if (id.isNotEmpty()) "=$id" else "") + "&d=" + Uri.encode(d)
     }
 
     private fun openIntent(id: String): PendingIntent {
