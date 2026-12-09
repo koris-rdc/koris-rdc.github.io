@@ -50,6 +50,24 @@ Deno.serve(async (req) => {
     let cfg: any = pick(/^d\d{1,3}$/.test(String(body.grp || "")) ? String(body.grp) : "");
     let pub: any = { on: cfg.on !== false, name: String(cfg.name || "Koris"), welcome: String(cfg.welcome || "Bonjour 👋 Comment puis-je vous aider ?"), color: String(cfg.color || ""), gate: cfg.gate || "", theme: cfg.theme || "" };
 
+    // Bulle flottante de l'appli Android : compte les messages non lus (clé secrète de l'admin, stockée hachée)
+    if (action === "bubble") {
+      const key = String(body.key || "");
+      if (key.length < 24) return json({ error: "clé invalide" }, 400);
+      const hb = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+      const h = [...new Uint8Array(hb)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const { data: k } = await sb.from("admin_bubble").select("key").eq("key", h).maybeSingle();
+      if (!k) return json({ error: "clé inconnue" }, 403);
+      const d = String(body.d || "*");
+      const scope = (q: any) => d === "1" ? q.or("grp.is.null,grp.eq.") : (/^d\d{1,3}$/.test(d) ? q.eq("grp", d) : q);
+      const { count } = await scope(sb.from("visit_chats").select("id", { count: "exact", head: true }).eq("unread", true));
+      const { data: last } = await scope(sb.from("visit_chats").select("id,name,msgs,updated_at").eq("unread", true)).order("updated_at", { ascending: false }).limit(1);
+      const L: any = (last || [])[0];
+      let text = "";
+      if (L) { const um = (Array.isArray(L.msgs) ? L.msgs : []).filter((m: any) => m && m.role === "user").pop(); text = String(um?.text || "").replace(/\[(?:p?img|p?vid|p?aud):[^\]]*\]/g, "").trim().slice(0, 90) || "📎 Nouveau message"; }
+      return json({ n: count || 0, id: L?.id || "", name: L ? String(L.name || "Client") : "", text, at: L ? Date.parse(L.updated_at) || 0 : 0 });
+    }
+
     if (action === "config") return json({ ...pub, v: 2 });
 
     const vid = String(body.vid || "");
