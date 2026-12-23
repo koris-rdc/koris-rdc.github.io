@@ -1793,7 +1793,7 @@ function makeSupabaseBackend(sb,uid){
   const upCache=new Map();
   async function upData(dataUrl){if(upCache.has(dataUrl))return upCache.get(dataUrl);
     const blob=await (await fetch(dataUrl)).blob();const ext=(blob.type.split('/')[1]||'jpg').replace('jpeg','jpg');
-    const path=uid+'/'+rnd()+'.'+ext;const {error}=await sb.storage.from('media').upload(path,blob,{contentType:blob.type,upsert:false});if(error)throw error;
+    const path=uid+'/'+rnd()+'.'+ext;const {error}=await sb.storage.from('media').upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'});if(error)throw error;
     const url=pub(path);upCache.set(dataUrl,url);return url}
   /* les images (data:…) sont envoyées dans le stockage ; la base ne garde que leur lien */
   async function upImgs(o,depth=0){if(!o||typeof o!=='object'||depth>2)return o;const out=Array.isArray(o)?[]:{};
@@ -1843,7 +1843,7 @@ function makeSupabaseBackend(sb,uid){
           x.setRequestHeader('Authorization','Bearer '+tok);x.setRequestHeader('apikey',SB_KEY);x.setRequestHeader('Content-Type',ct);x.setRequestHeader('x-upsert','false');
           x.upload.onprogress=e=>{if(e.lengthComputable&&onp)onp(Math.max(.02,Math.min(.98,e.loaded/e.total)))};
           x.onload=()=>x.status>=200&&x.status<300?res():rej(Object.assign(new Error('upload '+x.status),{code:x.status===413?'toobig':'upload'}));x.onerror=()=>rej(new Error('réseau'));x.send(file)})}
-      else{const {error}=await sb.storage.from('media').upload(path,file,{contentType:ct,upsert:false});if(error)throw error}
+      else{const {error}=await sb.storage.from('media').upload(path,file,{contentType:ct,upsert:false,cacheControl:'31536000'});if(error)throw error}
       onp&&onp(1);return{url:pub(path),path,type:ct}},
     async getVideo(v){if(v&&v.url)return v.url;throw new Error('vidéo indisponible')},
     async dropVideo(v){if(v?.path){try{await sb.storage.from('media').remove([v.path])}catch(_){}}},
@@ -2443,12 +2443,12 @@ const CLV={io:null,snd:false};
 const CLSND={off:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="m16.5 9.5 5 5M21.5 9.5l-5 5"/></svg>',on:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M16 8.8a4.5 4.5 0 0 1 0 6.4M18.8 6.2a8.2 8.2 0 0 1 0 11.6"/></svg>'};
 function clVideos(){const els=document.querySelectorAll('.cl-media[data-vpid]');if(!els.length||!('IntersectionObserver' in window))return;
   if(!CLV.io)CLV.io=new IntersectionObserver(es=>es.forEach(e=>{const m=e.target;const on=e.isIntersecting&&e.intersectionRatio>=.55;m.dataset.vis=on?'1':'';const v=m.querySelector('video');
-    if(on){if(!v||!m.dataset.ld)clLoad(m);else if(!v.dataset.user)v.play().catch(()=>{})}else if(v)v.pause()}),{threshold:[0,.55,.9]});
+    if(on){if(v&&m.dataset.ld&&!v.dataset.user&&m.dataset.tap)v.play().catch(()=>{})}else if(v)v.pause()}),{threshold:[0,.55,.9]});
   els.forEach(m=>{if(m.dataset.obs)return;m.dataset.obs='1';CLV.io.observe(m)})}
 async function clLoad(m){const id=m.dataset.vpid;const x=S.posts.find(p=>p.id===id);if(!x||!isVid(x)||m.dataset.ld)return;m.dataset.ld='1';
   try{const src=vidCache[id]||(vidCache[id]=await S.be.getVideo(x.vid));const pv=m.querySelector('.post-video');if(!pv)return;
     let v=pv.querySelector('video');
-    if(!v){pv.removeAttribute('id');pv.innerHTML='<video playsinline loop muted preload="auto"></video>';v=pv.querySelector('video');const po=safeImg(x.vid.poster);if(po)v.poster=po;v.src=src}
+    if(!v){pv.removeAttribute('id');pv.innerHTML='<video playsinline loop preload="auto"></video>';v=pv.querySelector('video');const po=safeImg(x.vid.poster);if(po)v.poster=po;v.src=src}
     v.removeAttribute('controls');v.loop=true;v.playsInline=true;v.setAttribute('playsinline','');v.muted=!CLV.snd;
     let sb=pv.querySelector('.cl-snd');if(!sb){sb=document.createElement('span');sb.className='cl-snd';pv.appendChild(sb)}
     const upd=()=>{sb.innerHTML=v.muted?CLSND.off:CLSND.on;pv.classList.toggle('paused',v.paused)};v.onvolumechange=upd;v.onplay=upd;v.onpause=upd;upd();
@@ -2456,7 +2456,7 @@ async function clLoad(m){const id=m.dataset.vpid;const x=S.posts.find(p=>p.id===
   catch(_){delete m.dataset.ld}}
 /* toucher la vidéo : active le son, puis pause / lecture */
 document.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('.cl-media[data-vpid]');if(!m)return;const v=m.querySelector('video');
-  if(!v){e.preventDefault();e.stopPropagation();m.dataset.vis='1';clLoad(m);return}
+  if(!v){e.preventDefault();e.stopPropagation();m.dataset.vis='1';m.dataset.tap='1';clLoad(m);return}
   e.preventDefault();e.stopPropagation();
   if(v.muted){v.muted=false;CLV.snd=true;document.querySelectorAll('.cl-media video').forEach(o=>{if(o!==v)o.muted=true});if(v.paused)v.play().catch(()=>{});return}
   if(v.paused){delete v.dataset.user;v.play().catch(()=>{})}else{v.dataset.user='1';v.pause()}},true);
@@ -3405,7 +3405,7 @@ window.addEventListener('popstate',e=>{const st=e.state||{};
 (function(){const mark=()=>{if(window.__kReload)return;try{localStorage.setItem('koris:seen',String(Date.now()))}catch(_){}};mark();
   setInterval(()=>{if(document.visibilityState==='visible')mark()},2000);
   let hidAt=0;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){hidAt=Date.now();mark()}
-    else if(hidAt&&Date.now()-hidAt>15000&&!document.querySelector('#layer .gk')){window.__kReload=1;location.reload()}else mark()})})();
+    else if(hidAt&&Date.now()-hidAt>1800000&&!document.querySelector('#layer .gk')){window.__kReload=1;location.reload()}else mark()})})();
 
 /* =================== Notifications sur le téléphone (barre du haut) =================== */
 const VAPID_PUB='BFmx3dffMmCYCaOZj2Biwe32Dxg8pIUPhCFOJD85cj5VU7DD4Jo6v--eK2P6lK1e0ub2rOC-JNMIiK90a2PoEb4';
@@ -3547,7 +3547,7 @@ function vShopItem(id){if(!shopOn()&&!shopOwn())return shopClosedHtml();const it
   if(!it)return `<section class="shp"><div class="top" style="padding-inline:0"><button class="icon-btn" data-go="shop" aria-label="Retour">${I.back}</button><span></span></div><div class="shp-empty"><span>🛍️</span><b>Cet article n'est plus disponible</b><small>Découvre les autres articles des Pépites.</small><button class="btn btn-primary" data-go="shop" style="flex:none;height:46px;margin-top:8px">Voir Les Pépites</button></div></section>`;
   const ph=shopPh(it),vid=shopVid(it),sl=[...(vid?[{v:vid}]:[]),...ph.map(u=>({u}))],sz=(it.sizes||[]),i0=Math.min(S.shop.img||0,Math.max(0,sl.length-1));
   return `<section class="shp sd">
-  <div class="sd-gal"><div class="trk" id="sdTrk">${sl.map((x,i)=>`<div class="sl${i===i0?' on':''}">${x.v?`<video src="${esc(x.v)}" ${ph[0]?`poster="${esc(ph[0])}"`:''} autoplay muted loop playsinline preload="metadata"></video>`:`<img src="${esc(x.u)}" alt="${esc(it.name)}">`}</div>`).join('')}</div>${vid?'<span class="vtag">▶ Vidéo</span>':''}
+  <div class="sd-gal"><div class="trk" id="sdTrk">${sl.map((x,i)=>`<div class="sl${i===i0?' on':''}">${x.v?`<video src="${esc(x.v)}" ${ph[0]?`poster="${esc(ph[0])}"`:''} controls muted loop playsinline preload="none"></video>`:`<img src="${esc(x.u)}" alt="${esc(it.name)}">`}</div>`).join('')}</div>${vid?'<span class="vtag">▶ Vidéo</span>':''}
    <button class="sd-ic l" data-go="shop" aria-label="Retour">${I.back}</button><button class="sd-ic r" data-copy="${esc(shopLink(it.id))}" aria-label="Copier le lien">${I.share}</button>
    ${isVip(it)?'<span class="vip big">✦ VIP</span>':''}${sl.length>1?`<div class="dts">${sl.map((_,i)=>`<i class="${i===i0?'on':''}"><b></b></i>`).join('')}</div>`:''}</div>
   ${sl.length>1?`<div class="sd-th">${sl.map((x,i)=>`<button type="button" class="${i===i0?'on':''}" data-sdimg="${i}"><img src="${esc(x.v?(ph[0]||''):x.u)}" alt="${x.v?'Vidéo':'Photo '+(i+1)}">${x.v?'<em>▶</em>':''}</button>`).join('')}</div>`:''}
@@ -3660,7 +3660,7 @@ function openShopEdit(id){if(!shopOwn())return;const it=id&&id!=='new'?(S.shop.i
     catch(e){b.disabled=false;b.textContent='Enregistrer';er.textContent=/price_usd|tier|quality|video|column/i.test(String(e?.message||''))?"Exécute d'abord le fichier « koris-pepites.sql » dans Supabase (SQL Editor).":S.shop.err?"Exécute d'abord le fichier « koris-pepites.sql » dans Supabase.":"L'enregistrement a échoué. Vérifie ta connexion et réessaie."}}}
 async function shopPutPhoto(u){if(/^https:/.test(u)||shopDemo())return u;const blob=await (await fetch(u)).blob();
   const path=S.be.uid+'/shop_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg';
-  const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
+  const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(error)throw error;
   return S.be.sb.storage.from('media').getPublicUrl(path).data.publicUrl}
 async function shopDel(id){try{if(shopDemo())ls.set('shopItems',ls.get('shopItems',[]).filter(x=>x.id!==id));else{const {error}=await S.be.sb.from('shop_items').delete().eq('id',id);if(error)throw error}
   $('#layer').innerHTML='';toast('Produit retiré');shopRefresh();go('shop')}catch(_){toast('Impossible pour le moment')}}
@@ -3872,7 +3872,7 @@ function vsBind(){if($('#vsW')){vsWaGate();return}vsDraw(true);const T=$('#vsT')
   ['vsP','vsC'].forEach(k=>{const P=$('#'+k);if(P)P.onchange=()=>{const f=P.files&&P.files[0];P.value='';$('#vsPlus').hidden=true;if(f)(/^video\//.test(f.type||'')?vsVideo(f):vsPhoto(f))}});
   {const V=$('#vsV');if(V)V.onchange=()=>{const f=V.files&&V.files[0];V.value='';$('#vsPlus').hidden=true;if(f)vsVideo(f)}}
   {const pb=$('#vsPlusB'),pl=$('#vsPlus');if(pb&&pl){pb.onclick=()=>{pl.hidden=!pl.hidden};pl.onclick=e=>{if(e.target.closest('[data-vslink]')){pl.hidden=true;T.value=(T.value?T.value+' ':'')+'https://';T.focus();fit()}}}}
-  clearInterval(VS.iv);VS.tick=0;VS.iv=setInterval(()=>{VS.tick++;if((VS.waitUntil&&Date.now()<VS.waitUntil)||VS.tick%2===0)vsPoll()},3000)}
+  clearInterval(VS.iv);VS.tick=0;VS.iv=setInterval(()=>{if(document.hidden)return;VS.tick++;if((VS.waitUntil&&Date.now()<VS.waitUntil)||VS.tick%3===0)vsPoll()},3500)}
 async function vsSend(text,extra,img){text=String(text||'').trim();if(!text)return;VS.msgs.push({role:'user',text,at:Date.now(),...(img?{img}:{})});ls.set('vsMsgs'+VSG,VS.msgs.slice(-150));
   const T=$('#vsT');if(T){T.value='';T.style.height='auto'}vsBtn();
   if(VS.busy){(VS.pending=VS.pending||[]).push(text);vsDraw();return}vsPost(text,extra)}
@@ -3922,7 +3922,7 @@ async function vsVoice(raw,dur){const sb=sbClient&&sbClient();if(!sb){toast("Env
   const ph={role:'user',text:'',at:Date.now(),up:2};VS.msgs.push(ph);vsDraw();
   try{let blob=raw;try{blob=await toWav(raw)}catch(_){}
     const ext=blob.type==='audio/wav'?'wav':/mp4|aac/.test(blob.type)?'m4a':'webm',ct=blob.type.split(';')[0]||'audio/webm';
-    const path=`${VS.vid}/${Date.now()}.${ext}`;const {error}=await sb.storage.from('visites').upload(path,blob,{contentType:ct,upsert:false});if(error)throw error;
+    const path=`${VS.vid}/${Date.now()}.${ext}`;const {error}=await sb.storage.from('visites').upload(path,blob,{contentType:ct,upsert:false,cacheControl:'31536000'});if(error)throw error;
     VS.auds[path]=URL.createObjectURL(blob);VS.msgs.splice(VS.msgs.indexOf(ph),1);await vsSend(`🎤 Message vocal (${dur} s)\n[aud:${path}]`)}
   catch(e){VS.msgs.splice(VS.msgs.indexOf(ph),1);vsDraw();toast("Le vocal n'est pas passé. Vérifie ta connexion et réessaie.")}}
 async function vsPhoto(f){if(!/^image\//.test(f.type||'')){toast('Choisis une photo (capture d\'écran ou image).');return}
@@ -3930,7 +3930,7 @@ async function vsPhoto(f){if(!/^image\//.test(f.type||'')){toast('Choisis une ph
   const ph={role:'user',text:'',at:Date.now(),up:1};VS.msgs.push(ph);vsDraw();
   try{const big=await compress(f,2560,3800000),thumb=await compress(f,420,60000);
     const blob=await (await fetch(big)).blob();const path=`${VS.vid}/${Date.now()}.jpg`;
-    const {error}=await sb.storage.from('visites').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
+    const {error}=await sb.storage.from('visites').upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(error)throw error;
     VS.msgs.splice(VS.msgs.indexOf(ph),1);await vsSend(`📷 Photo envoyée\n[img:${path}]`,null,thumb)}
   catch(e){VS.msgs.splice(VS.msgs.indexOf(ph),1);vsDraw();toast("La photo n'est pas passée. Vérifie ta connexion et réessaie.")}}
 async function vsVideo(f){if(!/^video\//.test(f.type||'')){toast('Choisis une vidéo.');return}
@@ -3941,7 +3941,7 @@ async function vsVideo(f){if(!/^video\//.test(f.type||'')){toast('Choisis une vi
   const ph={role:'user',text:'',at:Date.now(),up:3,pct:0};VS.msgs.push(ph);vsDraw();
   const ext=(f.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||'mp4';
   const path=`${VS.vid}/${Date.now()}.${ext}`;const tk=setInterval(()=>{ph.pct=Math.min(95,(ph.pct||0)+3);vsDraw()},1200);
-  try{const {error}=await sb.storage.from('visites').upload(path,f,{contentType:f.type||'video/mp4',upsert:false});if(error)throw error;
+  try{const {error}=await sb.storage.from('visites').upload(path,f,{contentType:f.type||'video/mp4',upsert:false,cacheControl:'31536000'});if(error)throw error;
     (VS.vids=VS.vids||{})[path]=URL.createObjectURL(f);clearInterval(tk);VS.msgs.splice(VS.msgs.indexOf(ph),1);
     await vsSend(`🎬 Vidéo envoyée${dur?' ('+Math.round(dur)+' s)':''}\n[vid:${path}]`)}
   catch(e){clearInterval(tk);VS.msgs.splice(VS.msgs.indexOf(ph),1);vsDraw();toast("La vidéo n'est pas passée. Vérifie ta connexion et réessaie.")}}
@@ -4003,7 +4003,7 @@ function ibRows(){const C=S.conc,q=(C.q||'').toLowerCase().trim(),f=C.flt||'all'
   return L.map(x=>{const un=ibUnread(x),last=concLast(x),ck=S.conc.sel&&S.conc.sel.has(x.id);return `<button type="button" class="wa-row${ck?' ck':''}" data-conc="${esc(x.id)}">${S.conc.sel?`<span class="wa-ck">${ck?'✓':''}</span>`:''}${ibAv(x)}
     <span class="wa-mid"><b>${esc(x.name||x.phone||'Visiteur')}${ibIs('fav',x.id)?' <em class="st">★</em>':''}${dgList().length?`<i class="dg-tag">${esc(dgName(x.grp||''))}</i>`:''}${x.blocked?'<i class="dg-tag blk">⛔ Bloqué</i>':''}</b><small>${ibPrev(x)}</small></span>
     <span class="wa-end"><span class="tm${un?' g':''}">${ibTime(last.at||Date.parse(x.updated_at))}</span>${un?`<span class="bd">${un}</span>`:`<span class="md">${x.ai===false?'👤':'🤖'}</span>`}</span></button>`}).join('')}
-function vInbox(){if(S.route.pane==='faq'){if(S.conc.tab!=='faq')S.conc.tab='faq'}else if(S.conc.tab==='faq'){if($('#fConc'))dgCollect();S.conc.tab='conv'}if(S.conc.cfg===null)setTimeout(concRefresh,0);clearInterval(S.conc.iv);S.conc.iv=setInterval(()=>{if(S.route.v!=='inbox'){clearInterval(S.conc.iv);return}if(!document.hidden)concLoad().then(ibLive)},15000);
+function vInbox(){if(S.route.pane==='faq'){if(S.conc.tab!=='faq')S.conc.tab='faq'}else if(S.conc.tab==='faq'){if($('#fConc'))dgCollect();S.conc.tab='conv'}if(S.conc.cfg===null)setTimeout(concRefresh,0);clearInterval(S.conc.iv);S.conc.iv=setInterval(()=>{if(S.route.v!=='inbox'){clearInterval(S.conc.iv);return}if(!document.hidden)concLoad().then(ibLive)},30000);
   const C=S.conc;
   if(C.tab==='faq')return `<section class="wa wa-faq"><div class="wa-top"><button class="wa-ib" data-ibtab="conv" aria-label="Retour">${I.back}</button><h1>🧠 Nourrir l'IA</h1><span></span></div><div id="ibBody">${C.cfg===null?'<div class="loading" style="min-height:40vh"><div class="spin"></div></div>':inboxBody()}</div></section>`;
   const arch=(C.chats||[]).filter(x=>ibIs('arch',x.id)),nArch=arch.length,unArch=arch.filter(x=>x.unread).length,f=C.flt||'all';
@@ -4086,7 +4086,7 @@ async function wmAdd(kind){const L=S.conc.wm||(S.conc.wm=[]);const er=$('#wmErr'
   const inp=document.createElement('input');inp.type='file';inp.accept=kind==='vid'?'video/*':'image/*';
   inp.onchange=async()=>{const file=inp.files&&inp.files[0];if(!file)return;const paint=()=>{const w=$('#wmList');if(w)w.innerHTML=wmRows()};
     try{if(kind==='img'){S.conc.wmUp='Envoi de la photo…';paint();const blob=await (await fetch(await compress(file,1600,900000))).blob();
-        const path=S.be.uid+'/accueil_'+Date.now().toString(36)+'.jpg';const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;L.push({type:'img',path})}
+        const path=S.be.uid+'/accueil_'+Date.now().toString(36)+'.jpg';const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'31536000'});if(error)throw error;L.push({type:'img',path})}
       else{let f=file;if(f.size>VMAX&&canShrink()){try{const sm=await shrinkVideo(f,q=>{S.conc.wmUp='Compression '+Math.round(q*100)+' %';paint()});if(sm&&sm.size<f.size)f=sm}catch(e){if(e?.code==='long')throw e}}
         if(f.size>45*1024*1024)throw Object.assign(new Error('big'),{code:'toobig'});
         const v=await S.be.putVideo(f,q=>{S.conc.wmUp='Envoi de la vidéo '+Math.round(q*100)+' %';paint()});L.push({type:'vid',path:v.path})}
@@ -4194,7 +4194,7 @@ function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return
   const sendFile=async f=>{const vid=/^video\//.test(f.type||'');if(!vid&&!/^image\//.test(f.type||'')){toast('Choisis une photo ou une vidéo');return}if(f.size>50*1024*1024){toast('Fichier trop lourd (50 Mo max)');return}
     const b=$('#ccSend');b.disabled=true;toast(vid?'Envoi de la vidéo…':'Envoi de la photo…');
     try{let blob=f,ext=(f.name.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5);if(!vid){blob=await (await fetch(await compress(f,2560,3800000))).blob();ext='jpg'}
-      const path=`${S.be.uid}/chat/${Date.now()}.${ext||'mp4'}`;const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:vid?(f.type||'video/mp4'):'image/jpeg',upsert:false});if(error)throw error;
+      const path=`${S.be.uid}/chat/${Date.now()}.${ext||'mp4'}`;const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:vid?(f.type||'video/mp4'):'image/jpeg',upsert:false,cacheControl:'31536000'});if(error)throw error;
       const cap=$('#ccTxt').value.trim();await pushAdm((cap?cap+'\n':(vid?'🎬 Vidéo\n':'📷 Photo\n'))+`[${vid?'pvid':'pimg'}:${path}]`);$('#ccTxt').value='';toast('Envoyé ✓')}catch(_){toast("L'envoi n'est pas passé")}b.disabled=false};
   let AR=null;const admRec=async()=>{const mb=$('.wa-mic');if(AR){AR.send=true;AR.mr.stop();return}
     if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('Vocal impossible sur ce téléphone');return}
@@ -4205,7 +4205,7 @@ function openConc(id){const x=(S.conc.chats||[]).find(y=>y.id===id);if(!x)return
     mr.onstop=async()=>{clearTimeout(to);st.getTracks().forEach(z=>z.stop());const send=AR&&AR.send;AR=null;if(mb){mb.classList.remove('on');mb.textContent='🎤'}I_.placeholder=ph;
       const dur=Math.round((Date.now()-t0)/1000);if(!send||dur<1)return;
       try{const blob=new Blob(ch,{type:mr.mimeType||'audio/webm'});const ext=/mp4|aac/.test(blob.type)?'m4a':/ogg/.test(blob.type)?'ogg':'webm';const path=`${S.be.uid}/chat/${Date.now()}.${ext}`;
-        const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:blob.type.split(';')[0],upsert:false});if(error)throw error;await pushAdm(`🎤 Vocal (${dur} s)\n[paud:${path}]`);toast('Vocal envoyé ✓')}catch(_){toast("Le vocal n'est pas parti")}};
+        const {error}=await S.be.sb.storage.from('media').upload(path,blob,{contentType:blob.type.split(';')[0],upsert:false,cacheControl:'31536000'});if(error)throw error;await pushAdm(`🎤 Vocal (${dur} s)\n[paud:${path}]`);toast('Vocal envoyé ✓')}catch(_){toast("Le vocal n'est pas parti")}};
     mr.start(250)};
   const fiche=()=>{const z=$('#waFi');if(!z)return;const X=fresh(),A=X.answers&&typeof X.answers==='object'?X.answers:{};const o=dgObj(X.grp||'')||{};const Q=Array.isArray(o.ask)?o.ask:[];
     const rows=Object.keys(A).filter(k=>A[k]).map(k=>{const q=A[k]&&A[k].q||Q[+k-1]||('Question '+k);return `<div><span>${esc(q)}</span><b>${esc(A[k].a||A[k])}</b></div>`});
