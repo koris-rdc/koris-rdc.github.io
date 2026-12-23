@@ -359,6 +359,16 @@ html:root[data-theme] .wa-chat .wa-phr.ok .cp::before{content:"✓ "}
 html:root[data-theme=dark] .mh-row i{color:#A5DABE}
 .wa .wa-mh{display:flex;align-items:center;gap:12px;width:100%;margin:8px 0 2px;padding:10px 14px;border:1.5px dashed rgba(27,124,79,.45);border-radius:16px;background:rgba(27,124,79,.06);color:inherit;text-align:left}
 .wa .wa-mh>span{font-size:22px}.wa .wa-mh div{flex:1;min-width:0}.wa .wa-mh b{display:block;font:700 15px 'DM Sans',sans-serif}.wa .wa-mh small{display:block;font:500 12.5px/1.35 'DM Sans',sans-serif;opacity:.7}.wa .wa-mh i{font-style:normal;font-size:22px;opacity:.6}
+</style><style id="acc-css">
+.acc{padding:18px 16px 120px;max-width:560px;margin:0 auto}
+.acc-t{font-size:26px;margin:6px 4px 14px}
+.acc-card{display:flex;align-items:center;gap:14px;padding:16px;border-radius:24px;background:var(--rz-card,var(--k-card,#fff));box-shadow:0 14px 30px -22px rgba(0,0,0,.4)}
+.acc-card b{display:block;font-size:17px}.acc-card small{display:block;opacity:.7;font-size:13px;margin-top:2px}
+.acc-list{display:grid;gap:10px;margin-top:16px}
+.acc-row{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border:0;border-radius:20px;background:var(--rz-card,var(--k-card,#fff));color:inherit;text-align:left;font:inherit;box-shadow:0 10px 24px -20px rgba(0,0,0,.4);cursor:pointer}
+.acc-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:20px;background:var(--rz-pinkS,var(--k-sf2,#eee));flex:none}
+.acc-tx{flex:1;min-width:0}.acc-tx b{display:block;font-size:15.5px}.acc-tx small{display:block;opacity:.7;font-size:12.5px;margin-top:2px}
+.acc-row i{font-style:normal;font-size:22px;opacity:.5}
 </style></head><body><div id="ksplash" class="wait" role="img" aria-label="Koris" title="Touchez pour passer">
 <style>
 #ksplash.ks-quick{animation:none!important;cursor:default}#ksplash.ks-quick .ks-stage>:not(.ks-main),#ksplash.ks-quick .ks-main>:not(.ks-logo){display:none!important}#ksplash.ks-quick .ks-logo,#ksplash.ks-quick .ks-logo *{animation:none!important;opacity:1!important;stroke-dashoffset:0!important}#ksplash.ks-quick .ks-logo{animation:ksQk .6s cubic-bezier(.2,.9,.3,1.2) both!important}@keyframes ksQk{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:none}}#ksplash{position:fixed;inset:0;z-index:99999;background:#020A06;display:grid;place-items:center;overflow:hidden;cursor:pointer;animation:ksOut .7s cubic-bezier(.7,0,.3,1) 10.4s forwards}
@@ -2037,10 +2047,8 @@ function vOnboard(){
    <circle class="pulse" cx="${KX}" cy="${KY}" r="2.4" fill="none" stroke="#60AF78" stroke-width=".6"/></svg>`;
   const pin=(ic,bg,l,t,dl)=>`<span class="wl-pin" style="background:${bg};left:${l}%;top:${t}%;animation-delay:${dl}s">${I[ic]}</span>`;
   const signed=!!me();
-  const slides=[['Bienvenue<br>chez <span>Koris</span>','Là où les cœurs se rencontrent, partout en RD Congo : Kinshasa, Lubumbashi, Goma, Kolwezi et toutes les autres villes.'],
-    ['Discute <span>librement</span>','Écris à qui tu veux, partage tes photos et tes moments dans le fil.'],
-    ['Ta ville, tes <span>rencontres</span>','Découvre les membres près de chez toi, profils vérifiés par l\'accès membre.']];
-  const T=['Trouve ton âme sœur','Discute librement','Ta ville, tes rencontres'];
+  const slides=[['Bienvenue<br>chez <span>Koris</span>','Les Pépites Koris : vêtements, chaussures et accessoires, livrés partout en RD Congo.'],['Commande <span>facilement</span>','Choisis ton article, ta taille et ta couleur : on te livre chez toi.'],['Une question ? <span>Écris-nous</span>','Notre équipe et notre assistant te répondent tout de suite, jour et nuit.']];
+  const T=['Les Pépites Koris','Commande facilement','Une question ? Écris-nous'];
   return `<section class="wl rz-wl">
   <div class="wl-top"><button class="lnk" data-act="guide">${I.spark.replace('<svg','<svg width="15" height="15"')}Guide</button><button class="lnk" data-act="help">${I.help.replace('<svg','<svg width="16" height="16"')}Aide</button><button class="lnk" data-go="about">À propos</button></div>
   <p class="rz-brand">Koris</p>
@@ -2054,7 +2062,7 @@ function vOnboard(){
    ${signed?`<button class="rz-btn dark" data-go="${isActive(me())?'feed':'pay'}"><span class="rz-bi">${I.user}</span>J'ai déjà un compte · Entrer</button>`:`<button class="rz-btn dark" data-go="auth" data-param="in"><span class="rz-bi">${I.user}</span>Me connecter</button>`}
   </div>
   <p class="rz-sub">Pas encore de compte ? <button class="lnk-b" data-go="signup">S'inscrire</button></p>
-  <p class="fine">18 ans et plus · ${priceLine()} · <a href="/confidentialite.html" style="color:inherit;text-decoration:underline">Confidentialité</a></p>
+  <p class="fine">Livraison partout en RD Congo · <a href="/confidentialite.html" style="color:inherit;text-decoration:underline">Confidentialité</a></p>
   ${demoBanner()}
   </section>`}
 function initWelcome(){const sc=$('#wlS'),dots=[...document.querySelectorAll('#wlD button')];if(!sc)return null;let idx=0,user=false;
@@ -2397,9 +2405,23 @@ function postHtml(x){const a=S.profiles[x.uid]||{};const likes=Array.isArray(x.l
   <footer class="cl-pf">${acts}</footer></article>`}
 const LOCKI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8 10.5V7.6a4 4 0 0 1 8 0v2.9"/><path d="M12 14.6v2.2"/></svg>';
 const NVI={home:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.5 2.9a2.4 2.4 0 0 1 3 0l6.6 5.4c.6.5.9 1.2.9 1.9v8.1a3.2 3.2 0 0 1-3.2 3.2H6.2A3.2 3.2 0 0 1 3 18.3v-8.1c0-.7.3-1.4.9-1.9z"/><path class="nv-sm" d="M8.8 14.4c1.8 1.7 4.6 1.7 6.4 0" fill="none" stroke-width="2.1" stroke-linecap="round"/></svg>',search:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="3.4"/><path fill="currentColor" d="M15.7 8.3l-1.8 4.6-2.8-2.8z"/><path fill="currentColor" opacity=".6" d="M8.3 15.7l1.8-4.6 2.8 2.8z"/></svg>',chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3.6c4.8 0 8.4 3.3 8.4 7.5s-3.6 7.5-8.4 7.5c-1 0-2-.1-2.9-.4l-4.6 1.9 1.2-3.9c-1.4-1.4-2.1-3.1-2.1-5.1 0-4.2 3.6-7.5 8.4-7.5z"/><path d="M8.7 11.2h.01M12 11.2h.01M15.3 11.2h.01" stroke-width="2.9"/></svg>'};
-function navHtml(active){const un=clUnread();const p=me()||{};const ph=safeImg(p.photo);
-  const b=(v,ic,l,cls='')=>`<button class="${cls}${active===v?' on':''}" data-go="${v}" aria-label="${l}">${ic}${v==='messages'&&un?'<i class="cl-dot"></i>':''}</button>`;
-  return `<nav class="nav cln"><div class="nav-in">${b('feed',NVI.home,'Accueil')}${b('discover',NVI.search,'Découvrir')}${b('messages',NVI.chat,'Messages')}<button class="cl-gkn cl-disc${active==='visit'?' on':''}" data-go="visit" aria-label="Discussion avec l'équipe Koris" title="Discussion">${GHOSTI}</button></div></nav>`}
+function navHtml(active){const un=S.owner?((S.conc&&S.conc.chats)||[]).filter(c=>c.unread).length:0;
+  const b=(v,ic,l,extra='')=>`<button class="${active===v||(v==='inbox'&&active==='visit')?'on':''}" data-go="${v}" aria-label="${l}">${ic}${extra}</button>`;
+  return `<nav class="nav cln"><div class="nav-in">${b('shop',KBAG,'Les Pépites')}${S.owner?b('inbox',NVI.chat,'Ma messagerie',un?'<i class="cl-dot"></i>':''):b('visit',NVI.chat,"Écrire à l'équipe")}${b('me',KUSER,'Mon compte')}</div></nav>`}
+const KBAG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>';
+const KUSER='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.6-3.6 4.4-5.2 8-5.2s6.4 1.6 8 5.2"/></svg>';
+function vAccount(){const p=me()||{};
+  const row=(attr,ic,t,sub)=>`<button class="acc-row" ${attr}><span class="acc-ic">${ic}</span><span class="acc-tx"><b>${t}</b>${sub?`<small>${sub}</small>`:''}</span><i>›</i></button>`;
+  return `<section class="acc"><h1 class="acc-t">Mon compte</h1>
+   <div class="acc-card">${av(p,64)}<div><b>${esc(fullName(p)||'Membre Koris')}</b><small>${esc([p.phone,p.city].filter(Boolean).join(' · '))}</small></div></div>
+   <div class="acc-list">
+    ${row('data-go="shop"','🛍️','Les Pépites','La boutique : vêtements, accessoires…')}
+    ${S.owner?row('data-go="inbox"','💬','Ma messagerie','Tes clients et ton IA'):row('data-go="visit"','💬',"Écrire à l'équipe",'Une question ? On te répond vite')}
+    ${row('data-acc="settings"','⚙️','Réglages','Thème, application, déconnexion')}
+    ${row('data-acc="help"','❔','Aide et contact','')}
+   </div></section>${navHtml('me')}`}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-acc]');if(!b)return;e.preventDefault();
+  if(b.dataset.acc==='settings')openSettings();else{const h=document.querySelector('[data-act="help"]');if(typeof openHelp==='function')openHelp();else if(h)h.click();else S.route={v:'visit'},render()}});
 function vProfile(id,self){const x=S.profiles[id];if(!x)return `<div class="empty">${I.user}<b>Profil introuvable</b><button class="btn btn-ghost" data-go="feed" style="flex:none">Retour au fil</button></div>`;
   const fav=S.favs.has(id);const own=S.posts.filter(p=>p.uid===id);const fo=followersOf(id).length,fi=followingOf(x).filter(u=>S.profiles[u]).length;
   S.viewPics=[safeImg(x.photo)].filter(Boolean);const tab=S.route.tab==='info'?'info':S.route.tab==='saved'&&self?'saved':'grid';const st=availOf(x);
@@ -2721,7 +2743,8 @@ function render(){const app=$('#app');const r=S.route;
   document.documentElement.classList.remove('snapfeed');
   if(p&&p.banned&&!S.owner){app.classList.add('no-nav');app.innerHTML=vBanned();return}
   const KNOWN=['admwa','admchats','admchat','auth','onboard','signup','pay','admin','certif','about','feed','discover','profile','me','messages','chat','shop','shopitem','visit','inbox'];
-  if(r.v==='inbox'&&!S.owner){S.route={v:'feed'};return render()}
+  if(['feed','discover','messages','chat','profile','certif','pay'].includes(r.v)){S.route={v:'shop'};return render()}
+  if(r.v==='inbox'&&!S.owner){S.route={v:'shop'};return render()}
   if(!KNOWN.includes(r.v)){S.route={v:p?(isActive(p)?'feed':'pay'):'onboard'};return render()}
   // garde-fous : pas de profil → onboarding ; profil non payé → paiement
   const open=['onboard','signup','pay','about','auth','shop','shopitem','visit'];
@@ -2729,7 +2752,7 @@ function render(){const app=$('#app');const r=S.route;
   if(r.v==='auth'&&S.be.uid&&!S.pendingProf){S.route=p?(isActive(p)?{v:'feed'}:{v:'pay'}):{v:'signup'};return render()}
   if(['admin','admchats','admchat','admwa'].includes(r.v)&&!S.owner){S.route={v:'feed'};return render()}
   if(!p&&!open.includes(r.v)){S.route={v:'onboard'};return render()}
-  if(p&&!isActive(p)&&!['signup','pay','about','onboard','admin','admchats','admchat','admwa','shop','shopitem','visit'].includes(r.v)){S.route={v:'pay'};return render()}
+  /* accès payant retiré : Koris = boutique + messagerie */
   if(render.last!==r.v){render.last=r.v;app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');clearTimeout(render.t);render.t=setTimeout(()=>app.classList.remove('enter'),400)}
   if(['feed','discover','messages','me','chat','profile','about','admin','certif','shop','shopitem','inbox','admchats','admchat','admwa'].includes(r.v)&&me())ls.set('lastRoute',{v:r.v,param:r.param||null,pane:r.pane||null});
   app.classList.toggle('no-nav',['admwa','admchats','admchat','auth','onboard','signup','pay','chat','profile','about','admin','certif','shop','shopitem','visit','inbox'].includes(r.v));
@@ -2752,7 +2775,7 @@ function render(){const app=$('#app');const r=S.route;
   else if(r.v==='feed'){app.innerHTML=vFeed();if(S.owner&&S.be?.sb&&S.conc.chats===null){S.conc.chats=[];concRefresh()}}
   else if(r.v==='discover'){app.innerHTML=vDiscover();const q=$('#q');if(r.focus){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
   else if(r.v==='profile')app.innerHTML=vProfile(r.param,r.param===S.be.uid);
-  else if(r.v==='me'){app.innerHTML=vProfile(S.be.uid,true);if(S.owner&&S.be?.sb&&S.conc.chats===null){S.conc.chats=[];concRefresh()}}
+  else if(r.v==='me'){app.innerHTML=vAccount();if(S.owner&&S.be?.sb&&S.conc.chats===null){S.conc.chats=[];concRefresh()}}
   else if(r.v==='messages'){app.innerHTML=vMessages();initPager()}
   else if(r.v==='chat'){app.innerHTML=vChat(r.param);const cid=chatId(S.be.uid,r.param);S.sub.msgs=S.be.onMsgs(cid,l=>renderMsgs(l,cid))}
 }
@@ -4435,8 +4458,8 @@ function actFollow(prev,m){const uid=S.be?.uid;if(!prev||!uid||!me())return;
   Object.entries(m).forEach(([id,x])=>{if(id===uid||!x||!prev[id])return;if(followingOf(x).includes(uid)&&!followingOf(prev[id]).includes(uid))actPush({key:'fo'+id+'-'+Date.now(),t:'fo',uid:id,at:Date.now()})})}
 /* =================== Démarrage =================== */
 let UNSUBS=[];
-function restoreRoute(){if(VISIT_LINK.on&&!VISIT_LINK.used){VISIT_LINK.used=true;return {v:'visit'}}if(SHOP_LINK.on&&!SHOP_LINK.used){SHOP_LINK.used=true;return SHOP_LINK.item?{v:'shopitem',param:SHOP_LINK.item}:{v:'shop'}}const p=me();if(!p||!p.firstName)return {v:'onboard'};if(!isActive(p))return {v:'pay'};
-  const lr=ls.get('lastRoute',null);if(lr&&lr.v&&['feed','discover','messages','me','chat','profile','about','admin','certif','shop','shopitem','inbox','admchats','admchat','admwa'].includes(lr.v)&&(!['inbox','admchats','admchat','admwa'].includes(lr.v)||S.owner)&&(!['chat','profile'].includes(lr.v)||S.profiles[lr.param])){if(lr.v==='inbox'){const o=ls.get('ibOpen',null);if(o&&o.id&&Date.now()-o.t<6*3600e3)setTimeout(()=>concLoad().then(()=>{if(S.route.v==='inbox'&&!$('#layer').innerHTML.trim())openConc(o.id)}).catch(()=>{}),50)}const R_={v:lr.v};if(lr.param)R_.param=lr.param;if(lr.pane)R_.pane=lr.pane;return R_}return {v:'feed'}}
+function restoreRoute(){if(VISIT_LINK.on&&!VISIT_LINK.used){VISIT_LINK.used=true;return {v:'visit'}}if(SHOP_LINK.on&&!SHOP_LINK.used){SHOP_LINK.used=true;return SHOP_LINK.item?{v:'shopitem',param:SHOP_LINK.item}:{v:'shop'}}const p=me();if(!p||!p.firstName)return {v:'onboard'};
+  const lr=ls.get('lastRoute',null);if(lr&&lr.v&&['feed','discover','messages','me','chat','profile','about','admin','certif','shop','shopitem','inbox','admchats','admchat','admwa'].includes(lr.v)&&(!['inbox','admchats','admchat','admwa'].includes(lr.v)||S.owner)&&(!['chat','profile'].includes(lr.v)||S.profiles[lr.param])){if(lr.v==='inbox'){const o=ls.get('ibOpen',null);if(o&&o.id&&Date.now()-o.t<6*3600e3)setTimeout(()=>concLoad().then(()=>{if(S.route.v==='inbox'&&!$('#layer').innerHTML.trim())openConc(o.id)}).catch(()=>{}),50)}const R_={v:lr.v};if(lr.param)R_.param=lr.param;if(lr.pane)R_.pane=lr.pane;return R_}return {v:'shop'}}
 function attachBe(firstRoute){UNSUBS.forEach(f=>{try{f()}catch(_){}});UNSUBS=[];const add=f=>{if(typeof f==='function')UNSUBS.push(f)};
   add(S.be.onHelpCfg(c=>{S.helpCfg=c}));
   add(S.be.onPayCfg(c=>{S.payCfg=c;if(S.route.v==='pay'){const el=$('#payDest');if(el)el.innerHTML=destHtml(S.payOp||me()?.pay?.op||'orange')}}));
